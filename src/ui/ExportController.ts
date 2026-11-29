@@ -45,10 +45,22 @@ export class ExportController {
     async bind() {
         $<HTMLInputElement>("#export-server").val(this.getServer()).on("change", e => this.changeServer(e.currentTarget.value));
         $(".btn-def-exp").prop("disabled", false).on("click", () => this.exportProgram(true));
+        await this.loadTargetsOrReport(this.getServer());
+    }
+
+    /**
+     * Loads the targets of `server`; when that fails (service down, wrong
+     * address, timeout), says so in the export modal instead of leaving its
+     * platform and architecture lists silently empty.
+     */
+    private async loadTargetsOrReport(server: string) {
+        $("#export-error").hide();
         try {
-            await this.loadTargets(this.getServer());
+            await this.loadTargets(server);
         } catch (e) {
-            this.onError(e as Error);
+            const error = e instanceof Error ? e : new Error(String(e));
+            $("#export-error").text(`Could not get the export targets from ${server} (${error.message}). Check the server address, or try again later.`).show();
+            this.onError(error);
         }
     }
 
@@ -127,7 +139,7 @@ export class ExportController {
      */
     private changeServer(server: string) {
         this.setServer(server);
-        this.loadTargets(server).catch(this.onError);
+        void this.loadTargetsOrReport(server);
     }
 
     /**

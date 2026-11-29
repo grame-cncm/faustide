@@ -23,6 +23,19 @@ type UploadOptions = {
     chaosStratusInstallerForAnyArch?: boolean;
 };
 
+/**
+ * Time the Faust service has to list its targets. The list is small and
+ * static: past this delay the service is treated as unreachable, instead of
+ * leaving the export controls empty for as long as the browser waits.
+ */
+export const TARGETS_TIMEOUT_MS = 15000;
+
+/**
+ * Time the Faust service has to accept an upload. Compilation itself
+ * (`/precompile`) is not bounded: a large program can take long to build.
+ */
+export const UPLOAD_TIMEOUT_MS = 60000;
+
 export type ExportResult = {
     shaKey: string;
     href: string;
@@ -38,15 +51,44 @@ export type ExportResult = {
  * and `/precompile` polling for the current single-request behavior.
  */
 export class ExportService {
+    private readonly targetsTimeoutMs: number;
+    private readonly uploadTimeoutMs: number;
+
+    /**
+     * @param options request time limits, in ms (tests shorten them)
+     */
+    constructor(options: { targetsTimeoutMs?: number; uploadTimeoutMs?: number } = {}) {
+        this.targetsTimeoutMs = options.targetsTimeoutMs ?? TARGETS_TIMEOUT_MS;
+        this.uploadTimeoutMs = options.uploadTimeoutMs ?? UPLOAD_TIMEOUT_MS;
+    }
+
+    /**
+     * Fetches `url`, aborting when it has not answered within `timeoutMs`.
+     *
+     * @throws an Error naming the URL and the delay when it timed out
+     */
+    private async fetchWithin(url: string, timeoutMs: number, init?: RequestInit): Promise<Response> {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), timeoutMs);
+        try {
+            return await fetch(url, { ...init, signal: controller.signal });
+        } catch (e) {
+            if (controller.signal.aborted) throw new Error(`${url} did not answer within ${Math.round(timeoutMs / 1000)} s`);
+            throw e;
+        } finally {
+            clearTimeout(timer);
+        }
+    }
     /**
      * Fetches the available export targets (platform → architectures) from the
      * Faust service.
      *
      * @param server base URL of the Faust service
-     * @throws if the service responds with a non-OK status
+     * @throws if the service responds with a non-OK status, or does not
+     *         answer within the targets time limit
      */
     async fetchTargets(server: string): Promise<FaustExportTargets> {
-        const response = await fetch(`${server}/targets`);
+        const response = await this.fetchWithin(`${server}/targets`, this.targetsTimeoutMs);
         if (!response.ok) throw new Error(`${response.status}: ${response.statusText}`);
         return response.json();
     }
@@ -119,7 +161,7 @@ export class ExportService {
 
     /** POSTs the project form to `/filepost` and returns the SHA key body, throwing on a non-OK status. */
     private async postFile(server: string, form: FormData) {
-        const response = await fetch(`${server}/filepost`, { method: "POST", body: form });
+        const response = await this.fetchWithin(`${server}/filepost`, this.uploadTimeoutMs, { method: "POST", body: form });
         const text = await response.text();
         if (!response.ok) throw new Error(`${response.status}: ${text}`);
         return text;

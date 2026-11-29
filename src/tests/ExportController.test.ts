@@ -129,4 +129,26 @@ describe("ExportController", () => {
         expect(options.setServer).toHaveBeenCalledWith("https://other");
         expect(options.exportService.fetchTargets).toHaveBeenCalledWith("https://other");
     });
+    it("says in the modal when the targets cannot be loaded", async () => {
+        const exportService = createExportService();
+        exportService.fetchTargets.mockRejectedValueOnce(new Error("https://service/targets did not answer within 15 s"));
+        const options = await bindController({ exportService: exportService as any });
+
+        expect($("#export-error").text()).toBe("Could not get the export targets from https://service (https://service/targets did not answer within 15 s). Check the server address, or try again later.");
+        expect($("#export-error").css("display")).not.toBe("none");
+        expect(options.onError).toHaveBeenCalled();
+        expect($("#export-submit").prop("disabled")).toBe(true);
+    });
+
+    it("clears the error once another server answers", async () => {
+        const exportService = createExportService();
+        exportService.fetchTargets.mockRejectedValueOnce(new Error("down"));
+        await bindController({ exportService: exportService as any });
+
+        $("#export-server").val("https://other").trigger("change");
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        expect($("#export-error").css("display")).toBe("none");
+        expect($("#export-platform option").length).toBe(2);
+    });
 });

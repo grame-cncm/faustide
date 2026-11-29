@@ -85,7 +85,24 @@ describe("ExportService", () => {
         const service = new ExportService();
 
         await expect(service.fetchTargets("https://faust.example")).resolves.toEqual({ web: ["wasm"], android: ["apk"] });
-        expect(fetch).toHaveBeenCalledWith("https://faust.example/targets");
+        expect(fetch).toHaveBeenCalledWith("https://faust.example/targets", expect.objectContaining({ signal: expect.any(AbortSignal) }));
+    });
+
+    it("gives up on targets when the service does not answer in time", async () => {
+        // A fetch that only settles when aborted, like an unreachable server.
+        vi.stubGlobal("fetch", vi.fn((_url: string, init: RequestInit) => new Promise((_resolve, reject) => {
+            init.signal.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+        })));
+        const service = new ExportService({ targetsTimeoutMs: 20 });
+
+        await expect(service.fetchTargets("https://faust.example")).rejects.toThrow("https://faust.example/targets did not answer within 0 s");
+    });
+
+    it("keeps a network error that is not a timeout", async () => {
+        vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Failed to fetch"); }));
+        const service = new ExportService();
+
+        await expect(service.fetchTargets("https://faust.example")).rejects.toThrow("Failed to fetch");
     });
 
     it("uploads a file and returns the precompiled download URL", async () => {
