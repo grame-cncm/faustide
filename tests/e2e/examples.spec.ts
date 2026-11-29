@@ -21,7 +21,8 @@ const EXAMPLES = [
     "harmonicExciter.dsp",                            // psychoacoustic
     "reverbTank.dsp",                                 // reverb (jprev omitted: ~30s compile, too close to timeout)
     "myEffect.dsp", "reverb.dsp",                     // smartKeyboard
-    "spcap.dsp", "panpot.dsp"                         // spat
+    "spcap.dsp", "panpot.dsp",                        // spat
+    "mixer.dsp", "multibandFilter.dsp"                // use other example files (component)
 ];
 
 test.describe("Examples menu", () => {

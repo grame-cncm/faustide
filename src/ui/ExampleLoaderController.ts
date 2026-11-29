@@ -1,5 +1,6 @@
 import type { FileManager } from "../FileManager";
 import type { FaustEditorAudioEnv, FaustEditorCompileOptions } from "../runtime/types";
+import { collectExampleFiles, rewriteExampleRefs } from "../runtime/ExampleDependencies";
 
 type DirectoryTree = {
     path: string;
@@ -59,6 +60,8 @@ export class ExampleLoaderController {
     private readonly fetchResource: typeof fetch;
     private readonly runDsp: (code: string) => Promise<{ success: boolean; error?: Error }>;
     private readonly updateDiagram: (code: string) => { success: boolean; error?: Error };
+    /** Paths of the example files listed in `examples.json`. */
+    private readonly examplePaths = new Set<string>();
 
     constructor(options: ExampleLoaderControllerOptions) {
         this.fileManager = options.fileManager;
@@ -94,6 +97,7 @@ export class ExampleLoaderController {
      */
     private appendTreeItem(tree: DirectoryTree, $menu: JQuery<HTMLElement>) {
         if (tree.type === "file") {
+            this.examplePaths.add(tree.path);
             const $item = $("<a>").addClass(["dropdown-item", "faust-example"]).attr("href", "#").text(tree.name).data("path", tree.path);
             $menu.append($item);
             return;
@@ -132,16 +136,32 @@ export class ExampleLoaderController {
         e.stopPropagation();
         const path = $(e.currentTarget).data("path");
         const name = $(e.currentTarget).text();
-        if (path) {
-            this.fetchResource(path)
-                .then(response => response.text())
-                .then(async (code) => {
-                    const savedName = this.fileManager.newFile(this.sanitizeFileName(name), code, { persist: "manual" });
-                    await this.fileManager.persistFile(savedName, code, { immediate: true });
-                    this.recompileIfNeeded();
-                });
-        }
+        if (path) void this.importExample(path, name).catch(() => undefined);
         $("#tab-examples").dropdown("toggle");
+    }
+
+    /**
+     * Imports an example together with the other example files it uses
+     * through `component`, `import` or `library` (collectExampleFiles). Those
+     * files are added first under their own names, and the references are
+     * rewritten to the names they got, since the project is flat; the chosen
+     * example is added last, so it ends up selected and main.
+     */
+    private async importExample(path: string, name: string) {
+        const files = await collectExampleFiles(
+            path,
+            examplePath => this.fetchResource(examplePath).then(response => response.text()),
+            examplePath => this.examplePaths.has(examplePath)
+        );
+        const names = new Map<string, string>();
+        await files.reduce((previous, file) => previous.then(async () => {
+            const fileName = this.sanitizeFileName(file.path === path ? name : file.path.slice(file.path.lastIndexOf("/") + 1));
+            const code = rewriteExampleRefs(file, examplePath => names.get(examplePath));
+            const savedName = this.fileManager.newFile(fileName, code, { persist: "manual" });
+            names.set(file.path, savedName);
+            await this.fileManager.persistFile(savedName, code, { immediate: true });
+        }), Promise.resolve());
+        this.recompileIfNeeded();
     }
 
     /**
