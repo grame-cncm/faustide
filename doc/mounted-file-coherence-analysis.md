@@ -172,7 +172,9 @@ Recommended checkpoints:
 The save debounce in `ProjectRuntimeController` is the critical race point. A
 file can change externally during the debounce window, so the coherence check
 must be performed at the time of the actual disk write, not only when the user
-types.
+types. An edit recovered after a reload (see the unsaved-edits journal in
+`filesystem-status-analysis.md`) takes the same path: its base is the text
+before recovery, then it is written through the normal save.
 
 ## 8. Suggested implementation shape
 

@@ -199,4 +199,91 @@ describe("ProjectRuntimeController", () => {
 
         expect(fileManager.setValue).toHaveBeenCalledWith("edited code", false);
     });
+    it("flushes a debounced save at once and does not write it again", async () => {
+        const { controller, handlers, options } = bindController();
+
+        handlers.saveHandler("main.dsp", "process = 1;", "main code");
+        await controller.flushPendingSaves();
+        expect(options.projectPersistence.saveFile).toHaveBeenCalledTimes(1);
+        expect(options.projectPersistence.saveFile).toHaveBeenCalledWith("main.dsp", "process = 1;");
+
+        vi.advanceTimersByTime(1000);
+        await Promise.resolve();
+        expect(options.projectPersistence.saveFile).toHaveBeenCalledTimes(1);
+    });
+
+    it("lists pending text until it is written", async () => {
+        const { controller, handlers } = bindController();
+
+        handlers.saveHandler("main.dsp", "process = 1;", "main code");
+        handlers.saveHandler("kick.wav", new Uint8Array([1, 2]), "main code");
+        expect(controller.pendingTextContents()).toEqual({ "main.dsp": "process = 1;" });
+
+        await controller.flushPendingSaves();
+        expect(controller.pendingTextContents()).toEqual({});
+    });
+
+    it("lists a save while its write is still running", async () => {
+        let finishWrite: () => void = () => undefined;
+        const { controller, handlers } = bindController({
+            options: {
+                projectPersistence: {
+                    saveFile: vi.fn(() => new Promise<void>((resolve) => { finishWrite = resolve; })),
+                    deleteFile: vi.fn(async () => undefined)
+                }
+            }
+        });
+
+        const write = handlers.saveHandler("main.dsp", "process = 1;", "main code", { immediate: true });
+        expect(controller.pendingTextContents()).toEqual({ "main.dsp": "process = 1;" });
+
+        finishWrite();
+        await write;
+        expect(controller.pendingTextContents()).toEqual({});
+    });
+
+    it("keeps a newer edit pending when an older write completes", async () => {
+        let finishWrite: () => void = () => undefined;
+        const saveFile = vi.fn()
+            .mockImplementationOnce(() => new Promise<void>((resolve) => { finishWrite = resolve; }))
+            .mockImplementation(async () => undefined);
+        const { controller, handlers } = bindController({
+            options: { projectPersistence: { saveFile, deleteFile: vi.fn(async () => undefined) } }
+        });
+
+        const firstWrite = handlers.saveHandler("main.dsp", "process = 1;", "main code", { immediate: true });
+        handlers.saveHandler("main.dsp", "process = 2;", "main code");
+        finishWrite();
+        await firstWrite;
+
+        expect(controller.pendingTextContents()).toEqual({ "main.dsp": "process = 2;" });
+    });
+
+    it("keeps a save pending when its write fails", async () => {
+        const { controller, handlers, options } = bindController({
+            options: {
+                projectPersistence: {
+                    saveFile: vi.fn(async () => { throw new Error("storage failed"); }),
+                    deleteFile: vi.fn(async () => undefined)
+                }
+            }
+        });
+
+        handlers.saveHandler("main.dsp", "process = 1;", "main code");
+        await controller.flushPendingSaves();
+
+        expect(options.alertController.show).toHaveBeenCalled();
+        expect(controller.pendingTextContents()).toEqual({ "main.dsp": "process = 1;" });
+    });
+
+    it("forgets the pending save of a deleted file", async () => {
+        const { controller, handlers, options } = bindController();
+
+        handlers.saveHandler("old.dsp", "process = 1;", "main code");
+        await handlers.deleteHandler("old.dsp");
+        await controller.flushPendingSaves();
+
+        expect(controller.pendingTextContents()).toEqual({});
+        expect(options.projectPersistence.saveFile).not.toHaveBeenCalled();
+    });
 });

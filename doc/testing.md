@@ -81,6 +81,7 @@ These tests run the compiled app in a real Chromium browser. They are the **only
 | `scopes.spec.ts` | Oscilloscope and spectrum analyser views |
 | `panels.spec.ts` | Panel resize behaviour |
 | `files.spec.ts` | File manager operations (add, rename, delete) |
+| `persistence.spec.ts` | Editor edits survive a reload, including one made before the debounced save ran (`page.reload()` right after the edit) |
 | `midi.spec.ts` | MIDI input wiring |
 | `plot.spec.ts` | Plot rendering, FFT windows, magnitude/phase modes and explicit dB limits, waveform selection/copy, axis reset, and Data layout |
 | `recorder.spec.ts` | Audio recorder workflow |

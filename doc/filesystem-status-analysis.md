@@ -141,6 +141,32 @@ policy is simpler and avoids writing a renamed Library file back to a disk path
 with a different basename. Moving the origin key would be closer to "same
 document, new project name" but needs clearer UI language.
 
+### High - text edits must survive a reload inside the debounce window
+
+Monaco text edits reach browserFS one second after the last change. A reload,
+or a closed tab, within that second lost the latest edits: the timer died with
+the page and startup reloaded the previous text from browserFS
+(grame-cncm/faustide#123). Realtime compilation widened the window, since its
+own one-second timer runs the diagram or DSP compile on the main thread while
+the IndexedDB write is still in progress.
+
+Policy: **pending saves are secured when the page is hidden or unloaded**.
+`ProjectRuntimeController` keeps every save pending until its browserFS write
+completes. `PageLifecycleController` records the pending text in the
+`faust_editor_unsaved` localStorage journal (`UnsavedEditsJournal`, written
+synchronously) on `visibilitychange` to hidden and on `pagehide`, then flushes
+the debounced saves and clears the journal once they completed. Startup reads
+and removes the journal, and `ProjectPersistence.restoreFiles` applies it
+before FileManager reads the project. For a mounted file, the disk-coherence
+base is the text before recovery and the recovered edit is written back
+through the normal save path (`acceptRestoredDiskFile`), so an external change
+made meanwhile is still reported as a conflict.
+
+Status: fixed. Unit tests cover the journal, the flush and pending list, the
+lifecycle events, the restore and the disk base; `persistence.spec.ts` reloads
+right after an edit. Limit: two IDE tabs share the journal and browserFS, as
+they already shared browserFS.
+
 ### High - structural imports must be durable before reload
 
 The project file list is rebuilt from browserFS on startup. If a structural

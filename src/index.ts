@@ -51,6 +51,8 @@ import { FileManager } from "./FileManager";
 import * as VERSION from "./version";
 import { EditorSettingsStore } from "./runtime/EditorSettingsStore";
 import { ProjectPersistence } from "./runtime/ProjectPersistence";
+import { UnsavedEditsJournal } from "./runtime/UnsavedEditsJournal";
+import { acceptRestoredDiskFile } from "./runtime/fs/RecoveredDiskEdits";
 import { DiagramService } from "./runtime/DiagramService";
 import { AudioEngine } from "./runtime/AudioEngine";
 import { DspRunner } from "./runtime/DspRunner";
@@ -96,6 +98,7 @@ import { TooltipController } from "./ui/TooltipController";
 import { DiskVolume } from "./runtime/fs/DiskVolume";
 import type { Volume } from "./runtime/fs/Volume";
 import { VolumeBrowserController } from "./ui/VolumeBrowserController";
+import { PageLifecycleController } from "./ui/PageLifecycleController";
 import { pickDirectory, fsAccessAvailable, ensureRwPermission, type DroppedFileHandleCallback } from "./runtime/fs/FileAccess";
 import { MountRegistry } from "./runtime/fs/MountRegistry";
 import { DiskOriginTracker } from "./runtime/fs/DiskOriginTracker";
@@ -252,6 +255,16 @@ $(async () => {
      * and example controllers are registered.
      */
     await projectPersistence.loadProject(compileOptions.saveCode);
+    // Edits the previous session had not saved when its page went away
+    // (PageLifecycleController records them). They are applied before
+    // FileManager reads the project; `textBeforeRecovery` keeps what each file
+    // held, for the disk-coherence base below.
+    const unsavedEditsJournal = new UnsavedEditsJournal();
+    // Always taken, so a journal never outlives the session that follows; only
+    // applied when code saving is on, as loadProject is.
+    const journalEdits = unsavedEditsJournal.take();
+    const recoveredEdits: Record<string, string> = compileOptions.saveCode ? journalEdits : {};
+    const textBeforeRecovery = await projectPersistence.restoreFiles(recoveredEdits);
     const diskTracker = new DiskOriginTracker();
     const diskCoherence = new DiskCoherenceService(diskTracker);
     const projectRuntimeController = new ProjectRuntimeController({
@@ -403,7 +416,13 @@ $(async () => {
             diskTracker.restore(savedName, vol as DiskVolume, origin.path);
         }
         uiEnv.fileManager.setDiskTracked(savedName, true);
-        void diskCoherence.acceptKnownContent(savedName, uiEnv.fileManager.getValue(savedName));
+        void acceptRestoredDiskFile(
+            { coherence: diskCoherence, persistFile: (name, content, options) => uiEnv.fileManager.persistFile(name, content, options) },
+            savedName,
+            uiEnv.fileManager.getValue(savedName),
+            recoveredEdits[savedName],
+            textBeforeRecovery[savedName]
+        );
     };
 
     // On startup, re-apply tracking to every project file.
@@ -578,6 +597,11 @@ $(async () => {
         updateDiagram
     }).bind();
     projectRuntimeController.bindEditorContent(editor, uiEnv.fileManager);
+    new PageLifecycleController({
+        pendingTextContents: () => projectRuntimeController.pendingTextContents(),
+        flushPendingSaves: () => projectRuntimeController.flushPendingSaves(),
+        journal: unsavedEditsJournal
+    }).bind();
     faustUiController.bind();
     diagramController.bind();
     diagramView.bind();

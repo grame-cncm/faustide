@@ -47,6 +47,31 @@ export class ProjectPersistence {
     }
 
     /**
+     * Writes recovered project files (see UnsavedEditsJournal) into the Faust FS
+     * and BrowserFS. Call it after `loadProject` and before FileManager is
+     * built, so the project opens with the recovered text.
+     *
+     * @param files recovered text keyed by project file name
+     * @returns the text each file had before, as last loaded from BrowserFS,
+     *          for the files that existed and were text
+     */
+    async restoreFiles(files: Record<string, string>): Promise<Record<string, string>> {
+        const previous: Record<string, string> = {};
+        await Promise.all(Object.entries(files).map(async ([fileName, content]) => {
+            const path = this.projectDir + fileName;
+            try {
+                const before = this.faustFS.readFile(path, { encoding: "utf8" });
+                if (typeof before === "string") previous[fileName] = before;
+            } catch {
+                // A file created during the lost session: nothing before it.
+            }
+            this.faustFS.writeFile(path, content);
+            await this.saveFile(fileName, content);
+        }));
+        return previous;
+    }
+
+    /**
      * Replaces a persisted project file. BrowserFS is updated via unlink/write
      * to match the old persistence path and avoid append/overwrite ambiguity.
      */

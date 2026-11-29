@@ -112,4 +112,22 @@ describe("ProjectPersistence", () => {
 
         expect(browserFS.files.has("main.dsp")).toBe(false);
     });
+    it("restores recovered files into both filesystems and returns their previous text", async () => {
+        const browserFS = new BrowserFs({ "main.dsp": "process = 0;" });
+        const faustFS = new FaustFs();
+        faustFS.files.set("/project/main.dsp", "process = 0;");
+        faustFS.readFile = ((path: string) => {
+            if (!faustFS.files.has(path)) throw new Error("ENOENT");
+            return faustFS.files.get(path);
+        }) as any;
+        const persistence = new ProjectPersistence({ browserFS: browserFS as any, faustFS: faustFS as any, projectDir: "/project/" });
+
+        const previous = await persistence.restoreFiles({ "main.dsp": "process = 1;", "new.lib": "foo = _;" });
+
+        expect(previous).toEqual({ "main.dsp": "process = 0;" });
+        expect(faustFS.files.get("/project/main.dsp")).toBe("process = 1;");
+        expect(faustFS.files.get("/project/new.lib")).toBe("foo = _;");
+        expect(browserFS.files.get("main.dsp")).toBe("process = 1;");
+        expect(browserFS.files.get("new.lib")).toBe("foo = _;");
+    });
 });

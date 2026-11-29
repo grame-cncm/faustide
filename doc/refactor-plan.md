@@ -54,8 +54,8 @@ The refactor split the original runtime responsibilities as follows.
 | Responsibility | Main modules |
 |----------------|--------------|
 | Explicit runtime shape | `src/runtime/types.ts`, `src/runtime/EditorRuntimeEnvironment.ts`, `src/runtime/CompileOptionsFactory.ts` |
-| Settings and persistence | `src/runtime/EditorSettingsStore.ts`, `src/runtime/ProjectPersistence.ts` |
-| Project/file rules | `src/model/ProjectModel.ts`, `src/FileManager.ts`, `src/ui/ProjectRuntimeController.ts`, `src/ui/ProjectFilesController.ts`, `src/runtime/fs/DiskCoherenceService.ts` |
+| Settings and persistence | `src/runtime/EditorSettingsStore.ts`, `src/runtime/ProjectPersistence.ts`, `src/runtime/UnsavedEditsJournal.ts`, `src/ui/PageLifecycleController.ts` |
+| Project/file rules | `src/model/ProjectModel.ts`, `src/FileManager.ts`, `src/ui/ProjectRuntimeController.ts`, `src/ui/ProjectFilesController.ts`, `src/runtime/fs/DiskCoherenceService.ts`, `src/runtime/fs/RecoveredDiskEdits.ts` |
 | Faust runtime loading | `src/runtime/BootstrapLoaders.ts`, `src/runtime/FaustCompatibilityGlobals.ts` |
 | Audio graph and DSP execution | `src/runtime/AudioEngine.ts`, `src/runtime/DspRunner.ts`, `src/ui/BrowserAudioEngineBindings.ts` |
 | Static analysis and plot rendering | `src/Analyser.ts`, `src/StaticScope.ts`, `src/scope/FrequencyScale.ts`, `src/scope/static/` |
