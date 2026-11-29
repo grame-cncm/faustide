@@ -21,6 +21,9 @@
     "publish": "rm -rf docs/* && git checkout docs/CNAME && cp -r dist/* docs",
     "version": "npm run build"
   },
+  "engines": {
+    "node": ">=20.12"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/grame-cncm/faustide.git"
