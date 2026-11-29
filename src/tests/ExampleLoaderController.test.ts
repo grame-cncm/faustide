@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ExampleLoaderController } from "../ui/ExampleLoaderController";
+import { ExampleLoaderController, fitSubmenu } from "../ui/ExampleLoaderController";
 
 const setupDom = () => {
     document.body.innerHTML = '<div id="tab-examples"></div>';
@@ -123,5 +123,43 @@ describe("ExampleLoaderController", () => {
         await flushPromises();
 
         expect(updateDiagram).toHaveBeenCalledWith("process = _;");
+    });
+    it("moves a submenu opened near the bottom up into the window", async () => {
+        new ExampleLoaderController({
+            fileManager: createFileManager() as any,
+            compileOptions: { realtimeCompile: false } as any,
+            audioEnv: {} as any,
+            fetchResource: createFetch() as any,
+            runDsp: vi.fn(),
+            updateDiagram: vi.fn()
+        }).bind();
+        await flushPromises();
+        const submenu = $("#tab-examples .submenu > .dropdown-menu")[0];
+        // jsdom has no layout: place the submenu at y = 429 in a 600 px window
+        // with 562 px of content, as measured on smartKeyboard.
+        vi.spyOn(submenu, "getBoundingClientRect").mockReturnValue({ top: 429 } as DOMRect);
+        Object.defineProperty(submenu, "scrollHeight", { configurable: true, value: 562 });
+        vi.stubGlobal("innerHeight", 600);
+
+        $("#tab-examples .submenu").trigger("mouseenter");
+
+        expect(submenu.style.maxHeight).toBe("300px");
+        expect(submenu.style.marginTop).toBe("-137px");
+        vi.unstubAllGlobals();
+    });
+});
+
+describe("fitSubmenu", () => {
+    it("leaves a submenu that fits where it is", () => {
+        expect(fitSubmenu(100, 200, 800)).toEqual({ shift: 0, maxHeight: 300 });
+    });
+
+    it("moves an overflowing submenu up by its overflow", () => {
+        // 429 + 300 = 729, window bottom minus margin = 592.
+        expect(fitSubmenu(429, 562, 600)).toEqual({ shift: 137, maxHeight: 300 });
+    });
+
+    it("never moves a submenu above the top margin and caps it by a small window", () => {
+        expect(fitSubmenu(100, 1000, 200)).toEqual({ shift: 92, maxHeight: 184 });
     });
 });

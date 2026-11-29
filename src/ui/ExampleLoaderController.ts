@@ -10,6 +10,32 @@ type DirectoryTree = {
     extension?: string;
 };
 
+/** Largest height of an examples submenu, matching the stylesheet. */
+const SUBMENU_MAX_HEIGHT = 300;
+/** Space kept between a submenu and the window edges. */
+const SUBMENU_MARGIN = 8;
+
+/**
+ * Places an examples submenu inside the window.
+ *
+ * A submenu opens beside its item and scrolls past SUBMENU_MAX_HEIGHT; one
+ * opened near the bottom of the window used to run past it, so its last
+ * examples could not be reached. The submenu is moved up by the overflow,
+ * without going above the top margin, and its height is capped by the window.
+ *
+ * @param top window y of the submenu's top edge where it opens
+ * @param contentHeight height of the submenu's full content
+ * @param viewportHeight window height
+ * @returns how far to move the submenu up, and its maximum height (px)
+ */
+export function fitSubmenu(top: number, contentHeight: number, viewportHeight: number) {
+    const maxHeight = Math.max(0, Math.min(SUBMENU_MAX_HEIGHT, viewportHeight - 2 * SUBMENU_MARGIN));
+    const height = Math.min(contentHeight, maxHeight);
+    const overflow = top + height - (viewportHeight - SUBMENU_MARGIN);
+    const shift = overflow > 0 ? Math.min(overflow, Math.max(0, top - SUBMENU_MARGIN)) : 0;
+    return { shift, maxHeight };
+}
+
 type ExampleLoaderControllerOptions = {
     fileManager: FileManager;
     compileOptions: FaustEditorCompileOptions;
@@ -80,9 +106,22 @@ export class ExampleLoaderController {
         });
         const $submenu = $("<div>").addClass("dropdown-menu");
         $item.append($a, $submenu);
+        // The submenu is shown by the stylesheet on hover; place it once shown.
+        $item.on("mouseenter", () => this.placeSubmenu($submenu[0]));
         tree.children.forEach(v => this.appendTreeItem(v, $submenu));
         $menu.append($item);
         $a.dropdown();
+    }
+
+    /**
+     * Moves a just-opened submenu up and caps its height so that it stays
+     * inside the window (see fitSubmenu).
+     */
+    private placeSubmenu(submenu: HTMLElement) {
+        submenu.style.marginTop = "";
+        const { shift, maxHeight } = fitSubmenu(submenu.getBoundingClientRect().top, submenu.scrollHeight, window.innerHeight);
+        submenu.style.maxHeight = `${maxHeight}px`;
+        submenu.style.marginTop = shift ? `${-shift}px` : "";
     }
 
     /**
