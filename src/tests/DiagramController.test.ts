@@ -170,6 +170,20 @@ describe("DiagramController", () => {
         expect(options.diagramView.currentPlace()).toEqual({ file: "sub-1.svg" });
     });
 
+    it("keeps the sub-diagram shown when the code is recompiled", () => {
+        const { controller, options } = bindController();
+        controller.bind();
+        controller.update("process = _;");
+        options.diagramView.display('<svg width="600" height="300"><text>sub</text></svg>', { file: "sub-1.svg" });
+        $("#diagram-svg text").text("old");
+
+        controller.update("process = _; // edited");
+
+        expect(options.diagramService.readGeneratedSvg).toHaveBeenCalledWith("sub-1.svg", "main");
+        expect($("#diagram-svg text").text()).toBe("sub");
+        expect(options.diagramView.currentPlace()).toEqual({ file: "sub-1.svg" });
+    });
+
     it("falls back to the process diagram when the sub-diagram is gone", () => {
         const { controller, options } = bindController();
         controller.bind();

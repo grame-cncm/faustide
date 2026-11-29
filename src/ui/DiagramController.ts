@@ -96,9 +96,12 @@ export class DiagramController {
      *
      * @param code Faust source code to diagram
      * @param place the place to show in the selected diagram set when its
-     *     file still exists, `process.svg` otherwise and by default
+     *     file still exists, `process.svg` otherwise. By default, the place
+     *     shown now: a realtime recompile then stays in the sub-diagram being
+     *     viewed, since Faust gives a sub-diagram the same file name as long
+     *     as its definition is unchanged.
      */
-    update(code: string, place?: DiagramPlace): { success: boolean; error?: Error } {
+    update(code: string, place: DiagramPlace = this.diagramView.currentPlace()): { success: boolean; error?: Error } {
         this.code = code;
         this.editorDecorations = this.editor.deltaDecorations(this.editorDecorations, []);
         const { args, useDouble } = this.compileOptions;
