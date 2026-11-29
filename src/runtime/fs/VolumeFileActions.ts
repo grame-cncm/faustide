@@ -13,7 +13,7 @@
 import { ProjectModel } from "../../model/ProjectModel";
 import { computeClosure } from "../../model/Perimeter";
 import { writeBundleToDir } from "./BundleWriter";
-import { fsAccessAvailable, openDecision, pickImportableFileHandle } from "./FileAccess";
+import { fsAccessAvailable, openDecision, pickImportableFileHandles } from "./FileAccess";
 import { handleExistingDiskFile } from "./DroppedDiskFileTracking";
 import type { DiskVolume } from "./DiskVolume";
 import type { Volume, VolumeEntry } from "./Volume";
@@ -186,12 +186,13 @@ export interface ImportDeviceFileDeps {
 }
 
 /**
- * Import a file from the local device.
+ * Import files from the local device.
  *
  * Uses the Chromium File System Access picker when available, otherwise falls
- * back to a transient `<input type=file>`. The file is read with
- * readPickedFileContent and added to the Library; a file that cannot be read
- * is reported through `deps.onReadError` instead.
+ * back to a transient `<input type=file>`; both accept several files. Each file
+ * is read with readPickedFileContent and added to the Library, in the order
+ * picked; a file that cannot be read is reported through `deps.onReadError`
+ * and the others are still imported.
  */
 export async function pickAndImportDeviceFile(deps: ImportDeviceFileDeps): Promise<void> {
     const importFile = async (name: string, getFile: () => Promise<File>) => {
@@ -205,18 +206,19 @@ export async function pickAndImportDeviceFile(deps: ImportDeviceFileDeps): Promi
         }
         await importContent(deps.fileManager, name, content);
     };
+    // One after the other, so the files are added in the order picked.
+    const importInOrder = (files: { name: string; getFile: () => Promise<File> }[]) =>
+        files.reduce((previous, f) => previous.then(() => importFile(f.name, f.getFile)), Promise.resolve());
     if (fsAccessAvailable()) {
-        const handle = await pickImportableFileHandle();
-        if (!handle) return;
-        await importFile(handle.name, () => handle.getFile());
+        const handles = await pickImportableFileHandles();
+        await importInOrder(handles.map(handle => ({ name: handle.name, getFile: () => handle.getFile() })));
         return;
     }
     const input = document.createElement("input");
     input.type = "file";
+    input.multiple = true;
     input.addEventListener("change", async () => {
-        const file = input.files?.[0];
-        if (!file) return;
-        await importFile(file.name, async () => file);
+        await importInOrder(Array.from(input.files || []).map(file => ({ name: file.name, getFile: async () => file })));
     });
     input.click();
 }

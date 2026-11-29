@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
-    fsAccessAvailable, openDecision, pickImportableFileHandle,
+    fsAccessAvailable, openDecision, pickImportableFileHandles,
     pickDirectory, ensureRwPermission, queryRwGranted, captureDroppedFileHandle, captureDroppedFileHandles
 } from "../runtime/fs/FileAccess";
 
@@ -84,28 +84,30 @@ describe("openDecision", () => {
     });
 });
 
-describe("pickImportableFileHandle", () => {
+describe("pickImportableFileHandles", () => {
     beforeEach(() => {
         vi.restoreAllMocks();
     });
 
-    it("returns null when fsAccess is unavailable", async () => {
+    it("returns no handle when fsAccess is unavailable", async () => {
         delete (window as any).showOpenFilePicker;
-        expect(await pickImportableFileHandle()).toBeNull();
+        expect(await pickImportableFileHandles()).toEqual([]);
     });
 
-    it("calls showOpenFilePicker and returns the handle", async () => {
-        const handle = { name: "main.dsp", kind: "file" };
-        (window as any).showOpenFilePicker = vi.fn().mockResolvedValue([handle]);
-        const result = await pickImportableFileHandle();
-        expect(result).toBe(handle);
+    it("asks the picker for several files and returns their handles", async () => {
+        const handles = [{ name: "main.dsp", kind: "file" }, { name: "lib.lib", kind: "file" }];
+        const picker = vi.fn().mockResolvedValue(handles);
+        (window as any).showOpenFilePicker = picker;
+        const result = await pickImportableFileHandles();
+        expect(result).toEqual(handles);
+        expect(picker.mock.calls[0][0].multiple).toBe(true);
         delete (window as any).showOpenFilePicker;
     });
 
-    it("returns null when the user cancels (picker throws)", async () => {
+    it("returns no handle when the user cancels (picker throws)", async () => {
         (window as any).showOpenFilePicker = vi.fn().mockRejectedValue(new DOMException("AbortError"));
-        const result = await pickImportableFileHandle();
-        expect(result).toBeNull();
+        const result = await pickImportableFileHandles();
+        expect(result).toEqual([]);
         delete (window as any).showOpenFilePicker;
     });
 });

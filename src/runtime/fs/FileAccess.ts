@@ -46,15 +46,17 @@ export function openDecision(name: string): OpenDecision {
 // ---- Picker -----------------------------------------------------------------
 
 /**
- * Prompts the user to pick a single file (Chromium File System Access path).
- * Returns null if the user cancels or if the picker is unavailable.
+ * Prompts the user to pick one or more files (Chromium File System Access
+ * path). Returns an empty list if the user cancels or if the picker is
+ * unavailable.
  *
- * The caller decides how to handle the result using openDecision(handle.name).
+ * The caller decides how to handle each result using openDecision(handle.name).
  */
-export async function pickImportableFileHandle(): Promise<FileSystemFileHandle | null> {
-    if (!fsAccessAvailable()) return null;
+export async function pickImportableFileHandles(): Promise<FileSystemFileHandle[]> {
+    if (!fsAccessAvailable()) return [];
     try {
-        const [handle] = await (window as unknown as FsPickerWindow).showOpenFilePicker({
+        const handles = await (window as unknown as FsPickerWindow).showOpenFilePicker({
+            multiple: true,
             types: [
                 {
                     description: "Faust DSP and libraries",
@@ -65,9 +67,9 @@ export async function pickImportableFileHandle(): Promise<FileSystemFileHandle |
             ],
             excludeAcceptAllOption: false
         });
-        return handle ?? null;
+        return handles ?? [];
     } catch {
-        return null; // user dismissed the picker
+        return []; // user dismissed the picker
     }
 }
 

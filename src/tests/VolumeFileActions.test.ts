@@ -252,6 +252,24 @@ describe("pickAndImportDeviceFile", () => {
         expect(fileManager.newFile).not.toHaveBeenCalled();
     });
 
+    it("imports every file picked, in order, and reports an unreadable one", async () => {
+        const fileManager = makeFileManager();
+        const onReadError = vi.fn();
+        const file = (name: string, text?: string) => ({
+            name,
+            text: async () => { if (text === undefined) throw new Error("NotReadableError"); return text; }
+        }) as unknown as File;
+        const handles = [file("a.dsp", "process = 1;"), file("gone.lib"), file("c.lib", "c = _;")]
+            .map(f => ({ kind: "file", name: f.name, getFile: async () => f }));
+        (window as unknown as { showOpenFilePicker: unknown }).showOpenFilePicker = vi.fn(async () => handles);
+
+        await pickAndImportDeviceFile({ fileManager, onReadError });
+
+        expect(fileManager.newFile.mock.calls.map(call => call[0])).toEqual(["a.dsp", "c.lib"]);
+        expect(onReadError).toHaveBeenCalledTimes(1);
+        expect(onReadError.mock.calls[0][0].message).toBe("Could not read \"gone.lib\": NotReadableError");
+    });
+
     it("does nothing when the picker is dismissed", async () => {
         const fileManager = makeFileManager();
         (window as unknown as { showOpenFilePicker: unknown }).showOpenFilePicker = vi.fn(async () => { throw new Error("aborted"); });
