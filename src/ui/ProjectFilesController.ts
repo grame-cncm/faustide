@@ -1,14 +1,17 @@
 import type JSZip from "jszip";
 import type { FileManager } from "../FileManager";
 import type { FaustEditorAudioEnv, FaustEditorCompileOptions } from "../runtime/types";
+import { ProjectModel } from "../model/ProjectModel";
 import { captureDroppedFileHandles, type DroppedFileHandleCallback } from "../runtime/fs/FileAccess";
+import { readPickedFileContent } from "../runtime/fs/VolumeFileActions";
 
 type ProjectFilesControllerOptions = {
     fileManager: FileManager;
     compileOptions: FaustEditorCompileOptions;
     audioEnv: FaustEditorAudioEnv;
     createZip: () => JSZip;
-    readFileAsText?: (file: File) => Promise<string>;
+    /** Reads a dropped file; defaults to readPickedFileContent (audio as bytes, the rest as text). */
+    readFile?: (file: File) => Promise<string | Uint8Array>;
     runDsp: (code: string) => Promise<{ success: boolean; error?: Error }>;
     updateDiagram: (code: string) => { success: boolean; error?: Error };
     /** Called after a drag-and-drop save with the FS handle of the source file (Chrome only). */
@@ -27,7 +30,7 @@ export class ProjectFilesController {
     private readonly compileOptions: FaustEditorCompileOptions;
     private readonly audioEnv: FaustEditorAudioEnv;
     private readonly createZip: () => JSZip;
-    private readonly readFileAsText: (file: File) => Promise<string>;
+    private readonly readFile: (file: File) => Promise<string | Uint8Array>;
     private readonly runDsp: (code: string) => Promise<{ success: boolean; error?: Error }>;
     private readonly updateDiagram: (code: string) => { success: boolean; error?: Error };
     private readonly onDroppedFileHandle?: (savedName: string, handle: FileSystemFileHandle) => void;
@@ -37,7 +40,7 @@ export class ProjectFilesController {
         this.compileOptions = options.compileOptions;
         this.audioEnv = options.audioEnv;
         this.createZip = options.createZip;
-        this.readFileAsText = options.readFileAsText || ProjectFilesController.readFileAsText;
+        this.readFile = options.readFile || readPickedFileContent;
         this.runDsp = options.runDsp;
         this.updateDiagram = options.updateDiagram;
         this.onDroppedFileHandle = options.onDroppedFileHandle;
@@ -56,18 +59,20 @@ export class ProjectFilesController {
 
     /**
      * Reads dropped files concurrently, then appends them in drop order.
+     * Audio files are read as bytes, so their content survives the import,
+     * and they do not trigger a recompilation: they change no Faust source.
      */
     private async importFiles(files: File[]): Promise<string[]> {
         const imports = await Promise.all(files.map(async file => ({
             file,
-            code: await this.readFileAsText(file)
+            content: await this.readFile(file)
         })));
-        const savedNames = imports.map(({ file, code }) => {
-            const savedName = this.fileManager.newFile(this.sanitizeFileName(file.name), code, { persist: "manual" });
-            this.recompileIfNeeded();
+        const savedNames = imports.map(({ file, content }) => {
+            const savedName = this.fileManager.newFile(this.sanitizeFileName(file.name), content, { persist: "manual" });
+            if (!ProjectModel.isAudioFile(file.name)) this.recompileIfNeeded();
             return savedName;
         });
-        await Promise.all(imports.map(({ code }, index) => this.fileManager.persistFile(savedNames[index], code, { immediate: true })));
+        await Promise.all(imports.map(({ content }, index) => this.fileManager.persistFile(savedNames[index], content, { immediate: true })));
         return savedNames;
     }
 
@@ -138,17 +143,5 @@ export class ProjectFilesController {
      */
     private sanitizeFileName(fileName: string) {
         return fileName.replace(/[^a-zA-Z0-9_.]/g, "") || "untitled.dsp";
-    }
-
-    /**
-     * Default browser FileReader adapter used by production code.
-     */
-    private static readFileAsText(file: File) {
-        return new Promise<string>((resolve) => {
-            const reader = new FileReader();
-            reader.onload = () => resolve(reader.result.toString());
-            reader.onerror = () => resolve("");
-            reader.readAsText(file);
-        });
     }
 }

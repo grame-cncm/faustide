@@ -52,7 +52,7 @@ describe("ProjectFilesController", () => {
             compileOptions: { realtimeCompile: false } as any,
             audioEnv: {} as any,
             createZip: () => zip as any,
-            readFileAsText: vi.fn(),
+            readFile: vi.fn(),
             runDsp: vi.fn(),
             updateDiagram: vi.fn()
         }).bind();
@@ -75,7 +75,7 @@ describe("ProjectFilesController", () => {
             compileOptions: { realtimeCompile: false } as any,
             audioEnv: {} as any,
             createZip: createZip as any,
-            readFileAsText: vi.fn(async () => "dropped = _;"),
+            readFile: vi.fn(async () => "dropped = _;"),
             runDsp: vi.fn(),
             updateDiagram: vi.fn()
         }).bind();
@@ -95,13 +95,13 @@ describe("ProjectFilesController", () => {
 
     it("imports every file dropped through the editor overlay", async () => {
         const fileManager = createFileManager();
-        const readFileAsText = vi.fn(async (file: File) => `${file.name} content`);
+        const readFile = vi.fn(async (file: File) => `${file.name} content`);
         new ProjectFilesController({
             fileManager: fileManager as any,
             compileOptions: { realtimeCompile: false } as any,
             audioEnv: {} as any,
             createZip: createZip as any,
-            readFileAsText,
+            readFile,
             runDsp: vi.fn(),
             updateDiagram: vi.fn()
         }).bind();
@@ -126,6 +126,61 @@ describe("ProjectFilesController", () => {
         expect(fileManager.persistFile).toHaveBeenCalledWith("second.lib", "second.lib content", { immediate: true });
     });
 
+    it("keeps the bytes of a dropped audio file with the default reader", async () => {
+        const fileManager = createFileManager();
+        // A RIFF header followed by bytes that are not valid UTF-8: reading
+        // them as text would replace them with U+FFFD.
+        const bytes = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0xff, 0xfe, 0x00, 0x80]);
+        new ProjectFilesController({
+            fileManager: fileManager as any,
+            compileOptions: { realtimeCompile: false } as any,
+            audioEnv: {} as any,
+            createZip: createZip as any,
+            runDsp: vi.fn(),
+            updateDiagram: vi.fn()
+        }).bind();
+        const event = $.Event("drop");
+        event.originalEvent = {
+            dataTransfer: { files: [new File([bytes], "Kick.WAV")] },
+            preventDefault: vi.fn(),
+            stopPropagation: vi.fn()
+        } as any;
+
+        $("#editor-overlay").trigger(event);
+        await flush();
+
+        const content = fileManager.newFile.mock.calls[0][1] as unknown;
+        expect(content).toBeInstanceOf(Uint8Array);
+        expect(Array.from(content as Uint8Array)).toEqual(Array.from(bytes));
+        expect(fileManager.persistFile).toHaveBeenCalledWith("Kick.WAV", content, { immediate: true });
+    });
+
+    it("does not recompile after importing a dropped audio file", async () => {
+        const runDsp = vi.fn();
+        const updateDiagram = vi.fn();
+        new ProjectFilesController({
+            fileManager: createFileManager() as any,
+            compileOptions: { realtimeCompile: true } as any,
+            audioEnv: { dsp: {} } as any,
+            createZip: createZip as any,
+            readFile: vi.fn(async () => new Uint8Array([1, 2, 3])),
+            runDsp,
+            updateDiagram
+        }).bind();
+        const event = $.Event("drop");
+        event.originalEvent = {
+            dataTransfer: { files: [new File([""], "loop.flac")] },
+            preventDefault: vi.fn(),
+            stopPropagation: vi.fn()
+        } as any;
+
+        $("#editor-overlay").trigger(event);
+        await flush();
+
+        expect(runDsp).not.toHaveBeenCalled();
+        expect(updateDiagram).not.toHaveBeenCalled();
+    });
+
     it("passes each dropped file handle to disk tracking after import", async () => {
         const fileManager = createFileManager();
         const onDroppedFileHandle = vi.fn();
@@ -136,7 +191,7 @@ describe("ProjectFilesController", () => {
             compileOptions: { realtimeCompile: false } as any,
             audioEnv: {} as any,
             createZip: createZip as any,
-            readFileAsText: vi.fn(async () => "content"),
+            readFile: vi.fn(async () => "content"),
             runDsp: vi.fn(),
             updateDiagram: vi.fn(),
             onDroppedFileHandle
@@ -171,7 +226,7 @@ describe("ProjectFilesController", () => {
             compileOptions: { realtimeCompile: true } as any,
             audioEnv: { dsp: {} } as any,
             createZip: createZip as any,
-            readFileAsText: vi.fn(async () => "process = 1;"),
+            readFile: vi.fn(async () => "process = 1;"),
             runDsp,
             updateDiagram: vi.fn()
         }).bind();
@@ -196,7 +251,7 @@ describe("ProjectFilesController", () => {
             compileOptions: { realtimeCompile: true } as any,
             audioEnv: { dsp: undefined } as any,
             createZip: createZip as any,
-            readFileAsText: vi.fn(async () => "imported = _;"),
+            readFile: vi.fn(async () => "imported = _;"),
             runDsp: vi.fn(),
             updateDiagram
         }).bind();
