@@ -3,7 +3,9 @@ import {
     openFromVolume,
     pickAndImportDeviceFile,
     readPickedFileContent,
-    saveBundleToVolume
+    readPickedFiles,
+    saveBundleToVolume,
+    savedNamesInDropOrder
 } from "../runtime/fs/VolumeFileActions";
 import type { DiskVolume } from "../runtime/fs/DiskVolume";
 import type { Volume, VolumeEntry } from "../runtime/fs/Volume";
@@ -51,6 +53,71 @@ describe("readPickedFileContent", () => {
         const bytes = new Uint8Array([9]);
         const file = { name: "LOOP.WAV", arrayBuffer: async () => bytes.buffer } as unknown as File;
         expect(await readPickedFileContent(file)).toEqual(bytes);
+    });
+});
+
+describe("readPickedFileContent errors", () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    it("rejects with the file name when File.text() fails", async () => {
+        const file = { name: "a.dsp", text: async () => { throw new Error("NotReadableError"); } } as unknown as File;
+        await expect(readPickedFileContent(file)).rejects.toThrow("Could not read \"a.dsp\": NotReadableError");
+    });
+
+    it("rejects with the file name when File.arrayBuffer() fails", async () => {
+        const file = { name: "kick.wav", arrayBuffer: async () => { throw new Error("NotFoundError"); } } as unknown as File;
+        await expect(readPickedFileContent(file)).rejects.toThrow("Could not read \"kick.wav\": NotFoundError");
+    });
+
+    it("rejects instead of resolving empty content when the FileReader fallback fails", async () => {
+        class FailingReader {
+            error = new Error("reader failed");
+            onload: (() => void) | null = null;
+            onerror: (() => void) | null = null;
+            readAsText() { queueMicrotask(() => this.onerror?.()); }
+            readAsArrayBuffer() { queueMicrotask(() => this.onerror?.()); }
+        }
+        vi.stubGlobal("FileReader", FailingReader);
+        await expect(readPickedFileContent({ name: "a.dsp" } as unknown as File))
+            .rejects.toThrow("Could not read \"a.dsp\": reader failed");
+        await expect(readPickedFileContent({ name: "kick.wav" } as unknown as File))
+            .rejects.toThrow("Could not read \"kick.wav\": reader failed");
+    });
+});
+
+describe("readPickedFiles", () => {
+    it("keeps the readable files with their drop position and one error per failure", async () => {
+        const files = ["a.dsp", "b.dsp", "c.lib"].map(name => ({ name }) as File);
+        const read = vi.fn(async (file: File) => {
+            if (file.name === "b.dsp") throw new Error("Could not read \"b.dsp\"");
+            return `${file.name} content`;
+        });
+
+        const result = await readPickedFiles(files, read);
+
+        expect(result.read).toEqual([
+            { file: files[0], content: "a.dsp content", index: 0 },
+            { file: files[2], content: "c.lib content", index: 2 }
+        ]);
+        expect(result.errors.map(error => error.message)).toEqual(["Could not read \"b.dsp\""]);
+    });
+
+    it("names the file when a reader rejects with something that is not an Error", async () => {
+        const notAnError: unknown = "boom";
+        const result = await readPickedFiles([{ name: "x.dsp" } as File], () => Promise.reject(notAnError));
+        expect(result.errors.map(error => error.message)).toEqual(["Could not read \"x.dsp\""]);
+    });
+});
+
+describe("savedNamesInDropOrder", () => {
+    it("leaves a hole at the position of each unread file", () => {
+        const read = [
+            { file: {} as File, content: "", index: 0 },
+            { file: {} as File, content: "", index: 2 }
+        ];
+        expect(savedNamesInDropOrder(3, read, ["a.dsp", "c.lib"])).toEqual(["a.dsp", undefined, "c.lib"]);
     });
 });
 
@@ -157,6 +224,32 @@ describe("pickAndImportDeviceFile", () => {
 
         expect(fileManager.newFile).toHaveBeenCalledWith("synth.dsp", "process = _;", { persist: "manual" });
         expect(fileManager.persistFile).toHaveBeenCalledWith("synth.dsp", "process = _;", { immediate: true });
+    });
+
+    it("reports a picked file that cannot be read and imports nothing", async () => {
+        const fileManager = makeFileManager();
+        const onReadError = vi.fn();
+        const file = { name: "synth.dsp", text: async () => { throw new Error("NotReadableError"); } } as unknown as File;
+        const handle = { kind: "file", name: "synth.dsp", getFile: async () => file };
+        (window as unknown as { showOpenFilePicker: unknown }).showOpenFilePicker = vi.fn(async () => [handle]);
+
+        await pickAndImportDeviceFile({ fileManager, onReadError });
+
+        expect(onReadError).toHaveBeenCalledTimes(1);
+        expect(onReadError.mock.calls[0][0].message).toBe("Could not read \"synth.dsp\": NotReadableError");
+        expect(fileManager.newFile).not.toHaveBeenCalled();
+    });
+
+    it("reports a picked file whose handle can no longer be opened", async () => {
+        const fileManager = makeFileManager();
+        const onReadError = vi.fn();
+        const handle = { kind: "file", name: "moved.dsp", getFile: async () => { throw new Error("NotFoundError"); } };
+        (window as unknown as { showOpenFilePicker: unknown }).showOpenFilePicker = vi.fn(async () => [handle]);
+
+        await pickAndImportDeviceFile({ fileManager, onReadError });
+
+        expect(onReadError.mock.calls[0][0].message).toBe("Could not read \"moved.dsp\": NotFoundError");
+        expect(fileManager.newFile).not.toHaveBeenCalled();
     });
 
     it("does nothing when the picker is dismissed", async () => {

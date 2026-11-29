@@ -2,7 +2,7 @@ import "./FileManager.scss";
 import { ProjectModel } from "./model/ProjectModel";
 import type { TFileSystem } from "./model/ProjectModel";
 import { captureDroppedFileHandles, type DroppedFileHandleCallback } from "./runtime/fs/FileAccess";
-import { readPickedFileContent } from "./runtime/fs/VolumeFileActions";
+import { readPickedFiles, savedNamesInDropOrder } from "./runtime/fs/VolumeFileActions";
 
 type SaveOptions = { immediate?: boolean; skipDiskSave?: boolean };
 type SaveHandler = (name: string, content: string | Uint8Array, mainCode: string, options?: SaveOptions) => Promise<void> | void;
@@ -16,6 +16,8 @@ type TOptions = {
     saveHandler?: SaveHandler;
     deleteHandler?: (name: string, mainCode: string) => any;
     mainFileChangeHandler?: (name: string, mainCode: string) => any;
+    /** Called once per dropped file that could not be read. */
+    onReadError?: (error: Error) => void;
 };
 /**
  * FileManager UI, interactive with Emscripten Virtual File System
@@ -53,6 +55,8 @@ export class FileManager {
     mainFileChangeHandler?: (name: string, mainCode: string) => any = () => undefined;
     /** Called after a drag-and-drop save with the FS handle of the source file (Chrome only). */
     onDroppedFileHandle?: DroppedFileHandleCallback;
+    /** Called once per dropped file that could not be read. */
+    onReadError?: (error: Error) => void;
 
     constructor(options: TOptions) {
         this.container = options.container;
@@ -63,6 +67,7 @@ export class FileManager {
         this.saveHandler = options.saveHandler;
         this.deleteHandler = options.deleteHandler;
         this.mainFileChangeHandler = options.mainFileChangeHandler;
+        this.onReadError = options.onReadError;
         this.getChildren();
         this.bind();
         this.getFiles();
@@ -172,6 +177,8 @@ export class FileManager {
          * project, and (Chromium only) flag it as disk-tracked when it came from
          * a mounted folder.  Audio files are read as binary, everything else as
          * text; the name is sanitized by newFile() if it clashes or is illegal.
+         * A file that cannot be read is reported through onReadError and left
+         * out; the other files are still added.
          */
         const dropHandler = async (e: DragEvent) => {
             this.divOverlay.style.display = "";
@@ -180,15 +187,14 @@ export class FileManager {
             e.stopPropagation();
             // Must capture the source handle before the first await (see helper).
             const resolveDiskHandles = captureDroppedFileHandles(e.dataTransfer, this.onDroppedFileHandle);
-            const importedFiles = await Promise.all(Array.from(e.dataTransfer.files).map(async file => ({
-                file,
-                content: await readPickedFileContent(file)
-            })));
+            const droppedFiles = Array.from(e.dataTransfer.files);
+            const { read: importedFiles, errors } = await readPickedFiles(droppedFiles);
+            errors.forEach(error => this.onReadError?.(error));
             const savedNames = importedFiles.map(({ file, content }) => this.newFile(file.name, content, { persist: "manual" }));
             const lastSavedName = savedNames[savedNames.length - 1];
             if (lastSavedName) this.select(lastSavedName);
             await Promise.all(importedFiles.map(({ content }, index) => this.persistFile(savedNames[index], content, { immediate: true })));
-            await resolveDiskHandles(savedNames);
+            await resolveDiskHandles(savedNamesInDropOrder(droppedFiles.length, importedFiles, savedNames));
         };
         this.container.addEventListener("dragenter", dragenterHandler);
         this.container.addEventListener("dragover", dragenterHandler);

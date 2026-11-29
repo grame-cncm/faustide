@@ -214,6 +214,39 @@ describe("FileManager", () => {
         expect(manager.selected).toBe("patch.dsp");
     });
 
+    it("reports a dropped file that cannot be read and still imports the others", async () => {
+        const onReadError = vi.fn();
+        const { fs, manager } = createManager({ "main.dsp": "process = _;" }, { onReadError });
+        const onDroppedFileHandle = vi.fn();
+        manager.onDroppedFileHandle = onDroppedFileHandle;
+        const unreadable = new File([""], "gone.dsp");
+        Object.defineProperty(unreadable, "text", { value: vi.fn(async () => { throw new Error("NotReadableError"); }) });
+        const handleA = { kind: "file", name: "gone.dsp" } as FileSystemFileHandle;
+        const handleB = { kind: "file", name: "patch.dsp" } as FileSystemFileHandle;
+
+        const event = new Event("drop", { bubbles: true });
+        Object.defineProperty(event, "dataTransfer", {
+            value: {
+                files: [unreadable, droppedTextFile("patch.dsp", "process = 1;")],
+                items: [
+                    { kind: "file", getAsFileSystemHandle: vi.fn().mockResolvedValue(handleA) },
+                    { kind: "file", getAsFileSystemHandle: vi.fn().mockResolvedValue(handleB) }
+                ]
+            }
+        });
+        manager.divOverlay.dispatchEvent(event);
+        await flush();
+
+        expect(onReadError).toHaveBeenCalledTimes(1);
+        expect(onReadError.mock.calls[0][0].message).toBe("Could not read \"gone.dsp\": NotReadableError");
+        expect(fs.files.has("gone.dsp")).toBe(false);
+        expect(fs.files.get("patch.dsp")).toBe("process = 1;");
+        // The handle of the second dropped file goes to the second file, not to
+        // the first saved name.
+        expect(onDroppedFileHandle).toHaveBeenCalledTimes(1);
+        expect(onDroppedFileHandle).toHaveBeenCalledWith("patch.dsp", handleB);
+    });
+
     it("calls select, save, delete, and main-file-change handlers with current behavior", () => {
         const { handlers, manager } = createManager({ "main.dsp": "process = _;" });
 

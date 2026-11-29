@@ -147,7 +147,9 @@ describe("ProjectFilesController", () => {
         } as any;
 
         $("#editor-overlay").trigger(event);
-        await flush();
+        // jsdom's Blob.arrayBuffer() takes more than one task under load, so
+        // wait for the import itself rather than a fixed number of ticks.
+        await vi.waitFor(() => expect(fileManager.persistFile).toHaveBeenCalled());
 
         const content = fileManager.newFile.mock.calls[0][1] as unknown;
         expect(content).toBeInstanceOf(Uint8Array);
@@ -179,6 +181,50 @@ describe("ProjectFilesController", () => {
 
         expect(runDsp).not.toHaveBeenCalled();
         expect(updateDiagram).not.toHaveBeenCalled();
+    });
+
+    it("reports a dropped file that cannot be read and still imports the others", async () => {
+        const fileManager = createFileManager();
+        const onReadError = vi.fn();
+        const onDroppedFileHandle = vi.fn();
+        const handleA = { kind: "file", name: "gone.dsp" } as FileSystemFileHandle;
+        const handleB = { kind: "file", name: "second.lib" } as FileSystemFileHandle;
+        new ProjectFilesController({
+            fileManager: fileManager as any,
+            compileOptions: { realtimeCompile: false } as any,
+            audioEnv: {} as any,
+            createZip: createZip as any,
+            readFile: vi.fn(async (file: File) => {
+                if (file.name === "gone.dsp") throw new Error("Could not read \"gone.dsp\"");
+                return "foo = _;";
+            }),
+            runDsp: vi.fn(),
+            updateDiagram: vi.fn(),
+            onDroppedFileHandle,
+            onReadError
+        }).bind();
+        const event = $.Event("drop");
+        event.originalEvent = {
+            dataTransfer: {
+                files: [new File([""], "gone.dsp"), new File([""], "second.lib")],
+                items: [
+                    { kind: "file", getAsFileSystemHandle: vi.fn().mockResolvedValue(handleA) },
+                    { kind: "file", getAsFileSystemHandle: vi.fn().mockResolvedValue(handleB) }
+                ]
+            },
+            preventDefault: vi.fn(),
+            stopPropagation: vi.fn()
+        } as any;
+
+        $("#editor-overlay").trigger(event);
+        await flush();
+
+        expect(onReadError).toHaveBeenCalledTimes(1);
+        expect(onReadError.mock.calls[0][0].message).toBe("Could not read \"gone.dsp\"");
+        expect(fileManager.newFile).toHaveBeenCalledTimes(1);
+        expect(fileManager.newFile).toHaveBeenCalledWith("second.lib", "foo = _;", { persist: "manual" });
+        expect(onDroppedFileHandle).toHaveBeenCalledTimes(1);
+        expect(onDroppedFileHandle).toHaveBeenCalledWith("second.lib", handleB);
     });
 
     it("passes each dropped file handle to disk tracking after import", async () => {

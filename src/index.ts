@@ -277,7 +277,8 @@ $(async () => {
         fs: libFaust.fs(),
         path: PROJECT_DIR,
         mainFile: compileOptions.mainFile,
-        ...projectRuntimeController.createFileManagerHandlers((fileName, content) => editor.setValue(content))
+        ...projectRuntimeController.createFileManagerHandlers((fileName, content) => editor.setValue(content)),
+        onReadError: error => alertController.show(error)
     });
     if (compileOptions.saveDsp) runtimeSettings.loadDspFactoryCache();
 
@@ -444,7 +445,8 @@ $(async () => {
         createZip: () => new JSZip(),
         runDsp,
         updateDiagram,
-        onDroppedFileHandle: onDiskDropCallback
+        onDroppedFileHandle: onDiskDropCallback,
+        onReadError: error => alertController.show(error)
     }).bind();
 
     const mountDisk = fsAccessAvailable() ? async () => {
@@ -486,7 +488,10 @@ $(async () => {
                 entry
             );
         },
-        onOpenDeviceFile: () => pickAndImportDeviceFile({ fileManager: uiEnv.fileManager }),
+        onOpenDeviceFile: () => pickAndImportDeviceFile({
+            fileManager: uiEnv.fileManager,
+            onReadError: error => alertController.show(error)
+        }),
         onMountDisk: mountDisk,
         onUnmountDisk: unmountDisk,
         onReauthorize: reauthorize

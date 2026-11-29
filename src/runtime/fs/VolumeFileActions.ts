@@ -41,32 +41,98 @@ export interface VolumeActionsDiskTracker {
 }
 
 /**
+ * Builds the error reported when a picked/dropped file cannot be read: it
+ * names the file and keeps the browser's reason when there is one.
+ */
+function fileReadError(fileName: string, cause?: unknown): Error {
+    const reason = cause instanceof Error && cause.message ? `: ${cause.message}` : "";
+    return new Error(`Could not read "${fileName}"${reason}`);
+}
+
+/**
  * Reads a picked/dropped File into text or raw bytes depending on its
  * extension, tolerating browsers (or tests) without `File.text()` /
  * `File.arrayBuffer()` by falling back to FileReader.
  *
  * Audio detection is delegated to ProjectModel.isAudioFile — the single source
  * of truth for the audio-extension set.
+ *
+ * @param file the file to read
+ * @returns the text, or the bytes of an audio file
+ * @throws an Error naming the file when the browser cannot read it (the file
+ *         was moved, deleted, or is not readable); it never resolves with
+ *         empty content in place of the file
  */
 export function readPickedFileContent(file: File): Promise<string | Uint8Array> {
-    if (ProjectModel.isAudioFile(file.name)) {
-        if (typeof file.arrayBuffer === "function") {
-            return file.arrayBuffer().then(buffer => new Uint8Array(buffer));
-        }
-        return new Promise<Uint8Array>((resolve) => {
+    const audio = ProjectModel.isAudioFile(file.name);
+    let content: Promise<string | Uint8Array>;
+    if (audio && typeof file.arrayBuffer === "function") {
+        content = file.arrayBuffer().then(buffer => new Uint8Array(buffer));
+    } else if (!audio && typeof file.text === "function") {
+        content = file.text();
+    } else {
+        content = new Promise<string | Uint8Array>((resolve, reject) => {
             const reader = new FileReader();
-            reader.onload = () => resolve(new Uint8Array(reader.result as ArrayBuffer));
-            reader.onerror = () => resolve(new Uint8Array());
-            reader.readAsArrayBuffer(file);
+            reader.onload = () => resolve(audio
+                ? new Uint8Array(reader.result as ArrayBuffer)
+                : (reader.result ? reader.result.toString() : ""));
+            reader.onerror = () => reject(reader.error);
+            if (audio) reader.readAsArrayBuffer(file);
+            else reader.readAsText(file);
         });
     }
-    if (typeof file.text === "function") return file.text();
-    return new Promise<string>((resolve) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result ? reader.result.toString() : "");
-        reader.onerror = () => resolve("");
-        reader.readAsText(file);
+    return content.catch((cause) => { throw fileReadError(file.name, cause); });
+}
+
+/** A file read by readPickedFiles together with its content. */
+export interface PickedFileContent {
+    file: File;
+    content: string | Uint8Array;
+    /** Position of the file in the list given to readPickedFiles. */
+    index: number;
+}
+
+/**
+ * Lays saved names out at the positions of their files in the original drop,
+ * leaving a hole for each file that could not be read, as
+ * captureDroppedFileHandles expects.
+ *
+ * @param fileCount number of files dropped
+ * @param read the readable files, as returned by readPickedFiles
+ * @param savedNames the saved name of each entry of `read`
+ * @returns one entry per dropped file, `undefined` where nothing was saved
+ */
+export function savedNamesInDropOrder(
+    fileCount: number,
+    read: PickedFileContent[],
+    savedNames: string[]
+): Array<string | undefined> {
+    const names = new Array<string | undefined>(fileCount).fill(undefined);
+    read.forEach(({ index }, i) => { names[index] = savedNames[i]; });
+    return names;
+}
+
+/**
+ * Reads several picked/dropped files concurrently, keeping those that could
+ * be read: one unreadable file does not discard the others.
+ *
+ * @param files the files, in drop order
+ * @param read the per-file reader (readPickedFileContent by default)
+ * @returns the readable files with their content and position, in drop
+ *          order, and one Error per file that could not be read
+ */
+export async function readPickedFiles(
+    files: File[],
+    read: (file: File) => Promise<string | Uint8Array> = readPickedFileContent
+): Promise<{ read: PickedFileContent[]; errors: Error[] }> {
+    const results = await Promise.allSettled(files.map(read));
+    const readFiles: PickedFileContent[] = [];
+    const errors: Error[] = [];
+    results.forEach((result, index) => {
+        if (result.status === "fulfilled") readFiles.push({ file: files[index], content: result.value, index });
+        else errors.push(result.reason instanceof Error ? result.reason : fileReadError(files[index].name, result.reason));
     });
+    return { read: readFiles, errors };
 }
 
 /** Add `content` to the Library under a fresh name and persist it immediately. */
@@ -115,6 +181,8 @@ export async function openFromVolume(deps: OpenFromVolumeDeps, vol: Volume, entr
 
 export interface ImportDeviceFileDeps {
     fileManager: Pick<VolumeActionsFileManager, "newFile" | "persistFile">;
+    /** Invoked when the chosen file cannot be read; nothing is imported then. */
+    onReadError?: (error: Error) => void;
 }
 
 /**
@@ -122,14 +190,25 @@ export interface ImportDeviceFileDeps {
  *
  * Uses the Chromium File System Access picker when available, otherwise falls
  * back to a transient `<input type=file>`. The file is read with
- * readPickedFileContent and added to the Library.
+ * readPickedFileContent and added to the Library; a file that cannot be read
+ * is reported through `deps.onReadError` instead.
  */
 export async function pickAndImportDeviceFile(deps: ImportDeviceFileDeps): Promise<void> {
+    const importFile = async (name: string, getFile: () => Promise<File>) => {
+        let content: string | Uint8Array;
+        try {
+            content = await readPickedFileContent(await getFile().catch((cause) => { throw fileReadError(name, cause); }));
+        } catch (error) {
+            // Both rejections above are Errors built by fileReadError.
+            deps.onReadError?.(error as Error);
+            return;
+        }
+        await importContent(deps.fileManager, name, content);
+    };
     if (fsAccessAvailable()) {
         const handle = await pickImportableFileHandle();
         if (!handle) return;
-        const file = await handle.getFile();
-        await importContent(deps.fileManager, handle.name, await readPickedFileContent(file));
+        await importFile(handle.name, () => handle.getFile());
         return;
     }
     const input = document.createElement("input");
@@ -137,7 +216,7 @@ export async function pickAndImportDeviceFile(deps: ImportDeviceFileDeps): Promi
     input.addEventListener("change", async () => {
         const file = input.files?.[0];
         if (!file) return;
-        await importContent(deps.fileManager, file.name, await readPickedFileContent(file));
+        await importFile(file.name, async () => file);
     });
     input.click();
 }

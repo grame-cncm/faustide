@@ -3,7 +3,7 @@ import type { FileManager } from "../FileManager";
 import type { FaustEditorAudioEnv, FaustEditorCompileOptions } from "../runtime/types";
 import { ProjectModel } from "../model/ProjectModel";
 import { captureDroppedFileHandles, type DroppedFileHandleCallback } from "../runtime/fs/FileAccess";
-import { readPickedFileContent } from "../runtime/fs/VolumeFileActions";
+import { readPickedFileContent, readPickedFiles, savedNamesInDropOrder } from "../runtime/fs/VolumeFileActions";
 
 type ProjectFilesControllerOptions = {
     fileManager: FileManager;
@@ -16,6 +16,8 @@ type ProjectFilesControllerOptions = {
     updateDiagram: (code: string) => { success: boolean; error?: Error };
     /** Called after a drag-and-drop save with the FS handle of the source file (Chrome only). */
     onDroppedFileHandle?: DroppedFileHandleCallback;
+    /** Called once per dropped file that could not be read. */
+    onReadError?: (error: Error) => void;
 };
 
 /**
@@ -34,6 +36,7 @@ export class ProjectFilesController {
     private readonly runDsp: (code: string) => Promise<{ success: boolean; error?: Error }>;
     private readonly updateDiagram: (code: string) => { success: boolean; error?: Error };
     private readonly onDroppedFileHandle?: (savedName: string, handle: FileSystemFileHandle) => void;
+    private readonly onReadError?: (error: Error) => void;
 
     constructor(options: ProjectFilesControllerOptions) {
         this.fileManager = options.fileManager;
@@ -44,6 +47,7 @@ export class ProjectFilesController {
         this.runDsp = options.runDsp;
         this.updateDiagram = options.updateDiagram;
         this.onDroppedFileHandle = options.onDroppedFileHandle;
+        this.onReadError = options.onReadError;
     }
 
     /**
@@ -61,19 +65,22 @@ export class ProjectFilesController {
      * Reads dropped files concurrently, then appends them in drop order.
      * Audio files are read as bytes, so their content survives the import,
      * and they do not trigger a recompilation: they change no Faust source.
+     * A file that cannot be read is reported through `onReadError` and left
+     * out; the other files are still imported.
+     *
+     * @returns one saved name per dropped file, in drop order, `undefined` for
+     *          a file that could not be read
      */
-    private async importFiles(files: File[]): Promise<string[]> {
-        const imports = await Promise.all(files.map(async file => ({
-            file,
-            content: await this.readFile(file)
-        })));
+    private async importFiles(files: File[]): Promise<Array<string | undefined>> {
+        const { read: imports, errors } = await readPickedFiles(files, this.readFile);
+        errors.forEach(error => this.onReadError?.(error));
         const savedNames = imports.map(({ file, content }) => {
             const savedName = this.fileManager.newFile(this.sanitizeFileName(file.name), content, { persist: "manual" });
             if (!ProjectModel.isAudioFile(file.name)) this.recompileIfNeeded();
             return savedName;
         });
         await Promise.all(imports.map(({ content }, index) => this.fileManager.persistFile(savedNames[index], content, { immediate: true })));
-        return savedNames;
+        return savedNamesInDropOrder(files.length, imports, savedNames);
     }
 
     /**
