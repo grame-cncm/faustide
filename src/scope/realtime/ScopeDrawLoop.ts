@@ -35,13 +35,25 @@ type ScopeDrawLoopTarget = {
     ti: Uint8Array;
     /** Float frequency-domain buffer. */
     f: Float32Array;
+    /** Whether multi-channel oscilloscope mode is active. */
+    multiChannel?: boolean;
+    /** Per-channel analysers used when multi-channel mode is enabled. */
+    channelAnalysers?: AnalyserNode[];
+    /** Per-channel float time-domain buffers for multi-channel mode. */
+    channelBuffers?: Float32Array[];
+    /** Per-channel byte fallback buffers for multi-channel mode. */
+    channelByteBuffers?: Uint8Array[];
+    /** Lower Y-axis bound in oscilloscope mode. */
+    yMin?: number;
+    /** Upper Y-axis bound in oscilloscope mode. */
+    yMax?: number;
     /** Public draw callback rescheduled at the end of each frame. */
     draw: () => number;
 };
 
 type ScopeDrawRenderers = {
     drawOfflineSpectrogram: (ctx: CanvasRenderingContext2D, data: Float32Array, columnIndex: number) => void;
-    drawOscilloscope: (ctx: CanvasRenderingContext2D, width: number, height: number, data: Float32Array, frequency: number, sampleRate: number, zoom: number, zoomOffset: number) => void;
+    drawOscilloscope: (ctx: CanvasRenderingContext2D, width: number, height: number, data: Float32Array | Float32Array[], frequency: number, sampleRate: number, zoom: number, zoomOffset: number, yMin?: number, yMax?: number) => void;
     drawSpectroscope: (ctx: CanvasRenderingContext2D, width: number, height: number, data: Float32Array, zoom: number, zoomOffset: number) => void;
     drawSpectrogram: (ctx: CanvasRenderingContext2D, tempCtx: CanvasRenderingContext2D, columnIndex: number, width: number, height: number, data: Float32Array, zoom: number) => void;
     drawStats: (ctx: CanvasRenderingContext2D, width: number, height: number, frequency: number, sample: number, rms: number, zoom?: number, zoomMin?: number, zoomMax?: number) => void;
@@ -74,7 +86,26 @@ export const runRealtimeScopeDrawLoop = (
 
         if (target.drawSpectrogram) renderers.drawOfflineSpectrogram(target.spectTempCtx, target.f, target.spectCol$);
         if (target.type === RealtimeScopeType.Oscilloscope) {
-            renderers.drawOscilloscope(target.ctx, width, height, target.t, frequency, sampleRate, target.zoom, target.zoomOffset);
+            let oscData: Float32Array | Float32Array[] = target.t;
+            if (target.multiChannel && target.channelAnalysers && target.channelAnalysers.length > 1 && target.channelBuffers && target.channelByteBuffers) {
+                for (let ch = 0; ch < target.channelAnalysers.length; ch++) {
+                    const chAnalyser = target.channelAnalysers[ch];
+                    const chFloat = target.channelBuffers[ch];
+                    const chByte = target.channelByteBuffers[ch];
+                    if (typeof chAnalyser.getFloatTimeDomainData === "function") {
+                        chAnalyser.getFloatTimeDomainData(chFloat as Float32Array<ArrayBuffer>);
+                    } else {
+                        chAnalyser.getByteTimeDomainData(chByte as Uint8Array<ArrayBuffer>);
+                        for (let i = 0; i < chByte.length; i++) chFloat[i] = chByte[i] / 128 - 1;
+                    }
+                }
+                oscData = target.channelBuffers;
+            }
+            if (typeof target.yMin === "number" && typeof target.yMax === "number" && (target.yMin !== -1 || target.yMax !== 1)) {
+                renderers.drawOscilloscope(target.ctx, width, height, oscData, frequency, sampleRate, target.zoom, target.zoomOffset, target.yMin, target.yMax);
+            } else {
+                renderers.drawOscilloscope(target.ctx, width, height, oscData, frequency, sampleRate, target.zoom, target.zoomOffset);
+            }
             renderers.drawStats(target.ctx, width, height, frequency, sample, rms, target.zoom);
         } else if (target.type === RealtimeScopeType.Spectroscope) {
             renderers.drawSpectroscope(target.ctx, width, height, target.f, target.zoom, target.zoomOffset);

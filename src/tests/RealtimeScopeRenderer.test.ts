@@ -68,4 +68,35 @@ describe("RealtimeScopeRenderer", () => {
         expect(main.context.drawImage).toHaveBeenCalledWith(temp.canvas, 2, 0, 2, 64, 0, 0, 240, 180);
         expect(main.context.drawImage).toHaveBeenCalledWith(temp.canvas, 0, 0, 2, 64, 240, 0, 80, 180);
     });
+
+    it("draws multi-channel oscilloscope waveforms with distinct colors and custom Y-range", () => {
+        const { context } = createMockCanvasContext();
+        const strokeStyles: string[] = [];
+        const origStroke = context.stroke;
+        context.stroke = () => {
+            strokeStyles.push(String(context.strokeStyle));
+            return origStroke();
+        };
+
+        drawRealtimeOscilloscope(
+            context,
+            320,
+            180,
+            [
+                new Float32Array([0, 0.5, 1, 0.5]),
+                new Float32Array([1, 0.5, 0, 0.5])
+            ],
+            0,
+            48000,
+            1,
+            0,
+            0,
+            1
+        );
+
+        expect(strokeStyles).toEqual(["#404040", "#ff4d4d", "#ffd93d"]);
+        // In [0, 1] Y-range: sample 0 -> y = 180, sample 1 -> y = 0.
+        expect(context.moveTo).toHaveBeenCalledWith(0, 180);
+        expect(context.moveTo).toHaveBeenCalledWith(0, 0);
+    });
 });
