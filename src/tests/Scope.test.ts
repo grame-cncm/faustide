@@ -60,6 +60,8 @@ describe("Scope instance behavior", () => {
         expect(scope.btnSwitch).toBeInstanceOf(HTMLButtonElement);
         expect(scope.btnSize.innerText).toBe("512samps");
         expect(scope.btnCh.innerText).toBe("ch 1");
+        expect(scope.btnMultiCh).toBeInstanceOf(HTMLButtonElement);
+        expect(scope.selectYRange.value).toBe("-1,1");
         expect(scope.t).toHaveLength(512);
         expect(scope.ti).toHaveLength(512);
         expect(scope.f).toHaveLength(256);
@@ -290,5 +292,71 @@ describe("Scope instance behavior", () => {
         expect(scope.zoom).toBe(16);
         scope.zoomOffset = 999;
         expect(scope.zoomOffset).toBeCloseTo(0.9375);
+    });
+
+    it("toggles multi-channel oscilloscope mode and manages per-channel analysers", () => {
+        const analyser0 = createMockAnalyserNode({ fftSize: 512 });
+        const analyser1 = createMockAnalyserNode({ fftSize: 512 });
+        const splitter = createMockChannelSplitter();
+        const audioCtx = createAudioContext({
+            createAnalyser: vi.fn(() => analyser1)
+        });
+        const scope = new Scope({
+            audioCtx,
+            analyser: analyser0,
+            splitter,
+            channels: 2,
+            container: createScopeContainer().container,
+            paused: true
+        });
+
+        expect(scope.btnMultiCh.style.display).toBe("");
+        expect(scope.multiChannel).toBe(false);
+
+        scope.btnMultiCh.click();
+        expect(scope.multiChannel).toBe(true);
+        expect(scope.btnMultiCh.classList.contains("active")).toBe(true);
+        expect(scope.btnCh.style.display).toBe("none");
+        expect(scope.channelAnalysers).toEqual([analyser0, analyser1]);
+        expect(splitter.connect).toHaveBeenCalledWith(analyser1, 1, 0);
+
+        scope.btnMultiCh.click();
+        expect(scope.multiChannel).toBe(false);
+        expect(scope.btnCh.style.display).toBe("");
+        expect(splitter.disconnect).toHaveBeenCalledWith(analyser1, 1, 0);
+    });
+
+    it("switches oscilloscope Y-range presets and validates custom limits", () => {
+        const scope = new Scope({
+            audioCtx: createAudioContext(),
+            analyser: createMockAnalyserNode(),
+            splitter: createMockChannelSplitter(),
+            channels: 1,
+            container: createScopeContainer().container,
+            paused: true
+        });
+
+        scope.selectYRange.value = "0,1";
+        scope.selectYRange.dispatchEvent(new Event("change"));
+        expect(scope.yRangePreset).toBe("0,1");
+        expect(scope.yMin).toBe(0);
+        expect(scope.yMax).toBe(1);
+        expect(scope.divYRangeCustom.style.display).toBe("none");
+
+        scope.selectYRange.value = "custom";
+        scope.selectYRange.dispatchEvent(new Event("change"));
+        expect(scope.divYRangeCustom.style.display).toBe("");
+
+        scope.inputYMin.value = "-0.25";
+        scope.inputYMin.dispatchEvent(new Event("change"));
+        scope.inputYMax.value = "0.75";
+        scope.inputYMax.dispatchEvent(new Event("change"));
+        expect(scope.yMin).toBe(-0.25);
+        expect(scope.yMax).toBe(0.75);
+
+        // Rejects inverted range
+        scope.inputYMin.value = "2";
+        scope.inputYMin.dispatchEvent(new Event("change"));
+        expect(scope.yMin).toBe(-0.25);
     });
 });

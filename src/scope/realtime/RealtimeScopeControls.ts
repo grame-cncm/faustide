@@ -11,6 +11,16 @@ export type RealtimeScopeControls = {
     btnSize: HTMLButtonElement;
     /** Current analyser channel button. */
     btnCh: HTMLButtonElement;
+    /** Toggle button to display all channels simultaneously in oscilloscope mode. */
+    btnMultiCh: HTMLButtonElement;
+    /** Y-axis range preset selector for oscilloscope mode. */
+    selectYRange: HTMLSelectElement;
+    /** Container for custom Y-axis min/max inputs. */
+    divYRangeCustom: HTMLDivElement;
+    /** Custom Y-axis minimum input. */
+    inputYMin: HTMLInputElement;
+    /** Custom Y-axis maximum input. */
+    inputYMax: HTMLInputElement;
     /** Icon inside the mode cycling button. */
     iSwitch: HTMLElement;
 };
@@ -36,6 +46,23 @@ const createTooltipButton = (
     controller.appendChild(button);
     enableTooltip(button);
     return button;
+};
+
+const createYRangeInput = (
+    container: HTMLDivElement,
+    className: string,
+    labelText: string,
+    defaultValue: number
+) => {
+    const input = document.createElement("input");
+    input.className = className;
+    input.type = "number";
+    input.step = "0.1";
+    input.value = `${defaultValue}`;
+    input.setAttribute("aria-label", `${labelText} Y range`);
+    input.title = `${labelText} Y`;
+    container.appendChild(input);
+    return input;
 };
 
 /**
@@ -80,11 +107,17 @@ export const createRealtimeScopeControls = (
     let btnSwitch: HTMLButtonElement;
     let btnSize: HTMLButtonElement;
     let btnCh: HTMLButtonElement;
+    let btnMultiCh: HTMLButtonElement;
+    let selectYRange: HTMLSelectElement;
+    let divYRangeCustom: HTMLDivElement;
     for (let index = 0; index < controller.children.length; index++) {
         const element = controller.children[index];
         if (element.classList.contains("scope-btn-switch")) btnSwitch = element as HTMLButtonElement;
         if (element.classList.contains("scope-btn-size")) btnSize = element as HTMLButtonElement;
         if (element.classList.contains("scope-btn-ch")) btnCh = element as HTMLButtonElement;
+        if (element.classList.contains("scope-btn-multich")) btnMultiCh = element as HTMLButtonElement;
+        if (element.classList.contains("scope-yrange-select")) selectYRange = element as HTMLSelectElement;
+        if (element.classList.contains("scope-yrange-custom")) divYRangeCustom = element as HTMLDivElement;
     }
 
     if (!btnSwitch) {
@@ -110,6 +143,41 @@ export const createRealtimeScopeControls = (
             "ch " + (channel + 1).toString()
         );
     }
+    if (!btnMultiCh) {
+        btnMultiCh = createTooltipButton(
+            "scope-btn-multich btn btn-outline-light btn-sm btn-overlay",
+            "Toggle All Channels",
+            controller,
+            "all"
+        );
+    }
+    if (!selectYRange) {
+        selectYRange = document.createElement("select");
+        selectYRange.className = "scope-yrange-select btn btn-outline-light btn-sm btn-overlay";
+        selectYRange.setAttribute("aria-label", "Oscilloscope Y range");
+        selectYRange.title = "Y-axis Range";
+        [
+            { value: "-1,1", label: "[-1, 1]" },
+            { value: "0,1", label: "[0, 1]" },
+            { value: "custom", label: "Custom" }
+        ].forEach(({ value, label }) => {
+            const option = document.createElement("option");
+            option.value = value;
+            option.textContent = label;
+            selectYRange.appendChild(option);
+        });
+        controller.appendChild(selectYRange);
+    }
+    if (!divYRangeCustom) {
+        divYRangeCustom = document.createElement("div");
+        divYRangeCustom.className = "scope-yrange-custom";
+        divYRangeCustom.style.display = "none";
+        controller.appendChild(divYRangeCustom);
+    }
+    let inputYMin = divYRangeCustom.querySelector<HTMLInputElement>(".scope-yrange-min");
+    let inputYMax = divYRangeCustom.querySelector<HTMLInputElement>(".scope-yrange-max");
+    if (!inputYMin) inputYMin = createYRangeInput(divYRangeCustom, "scope-yrange-min", "Bottom", -1);
+    if (!inputYMax) inputYMax = createYRangeInput(divYRangeCustom, "scope-yrange-max", "Top", 1);
 
     let iSwitch: HTMLElement;
     for (let index = 0; index < btnSwitch.children.length; index++) {
@@ -129,6 +197,11 @@ export const createRealtimeScopeControls = (
         btnSwitch,
         btnSize,
         btnCh,
+        btnMultiCh,
+        selectYRange,
+        divYRangeCustom,
+        inputYMin,
+        inputYMax,
         iSwitch
     };
 };

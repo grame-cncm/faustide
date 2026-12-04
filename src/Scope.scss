@@ -5,10 +5,35 @@ div.scope-ui {
     & > .scope-controller {
         position: absolute;
         display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 2px;
         top: 0px;
         z-index: 5;
         opacity: 0.4;
         transition: opacity 0.15s ease-in-out;
+        & > .scope-yrange-select {
+            height: 22px;
+            background-color: #181818;
+            color: #f8f9fa;
+            font-size: 11px;
+            padding: 0 2px;
+        }
+        & > .scope-yrange-custom {
+            display: flex;
+            align-items: center;
+            gap: 2px;
+            & > input {
+                width: 46px;
+                height: 22px;
+                border: 1px solid #6c757d;
+                border-radius: 2px;
+                padding: 0 2px;
+                background-color: #181818;
+                color: #f8f9fa;
+                font-size: 10px;
+            }
+        }
     }
     &:hover {
         & > .scope-controller {

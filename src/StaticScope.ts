@@ -40,6 +40,7 @@ import type {
     TWaveformSelection
 } from "./scope/static/StaticScopeTypes";
 import { ScopeViewState, type ScopeZoomType } from "./scope/static/ScopeViewState";
+import type { OscilloscopeYRangePreset } from "./scope/OscilloscopeRange";
 import { buildScopeCsv } from "./scope/static/ScopeCsvExport";
 import { downloadTextFile } from "./scope/DownloadFile";
 import "./StaticScope.scss";
@@ -86,6 +87,14 @@ export class StaticScope {
     inputMagnitudeDbMin: HTMLInputElement;
     /** Upper magnitude dB-axis limit input. */
     inputMagnitudeDbMax: HTMLInputElement;
+    /** Y-axis range preset selector for oscilloscope mode. */
+    selectOscilloscopeYRange: HTMLSelectElement;
+    /** Container for custom oscilloscope Y-axis limits. */
+    divOscilloscopeYRange: HTMLDivElement;
+    /** Lower oscilloscope Y-axis limit input. */
+    inputOscilloscopeYMin: HTMLInputElement;
+    /** Upper oscilloscope Y-axis limit input. */
+    inputOscilloscopeYMax: HTMLInputElement;
     /** Button to download the current data as a CSV file */
     btnDownload: HTMLButtonElement;
     /** Icon element within the switch button */
@@ -108,6 +117,12 @@ export class StaticScope {
     private _magnitudeDbMin = -100;
     /** Upper limit of the magnitude dB axis. */
     private _magnitudeDbMax = 0;
+    /** Active Y-range preset for oscilloscope mode. */
+    private _oscilloscopeYRangePreset: OscilloscopeYRangePreset = "-1,1";
+    /** Lower limit of the oscilloscope Y axis. */
+    private _oscilloscopeYMin = -1;
+    /** Upper limit of the oscilloscope Y axis. */
+    private _oscilloscopeYMax = 1;
     /** Per-mode horizontal/vertical zoom and pan state with its clamping rules. */
     private viewState = new ScopeViewState();
     /** The current data and options for drawing */
@@ -193,8 +208,8 @@ export class StaticScope {
      * @param {number} verticalZoom The vertical zoom level.
      * @param {{ x: number; y: number }} [cursor] The current cursor position.
      */
-    static drawOscilloscope(ctx: CanvasRenderingContext2D, canvasWidth: number, canvasHeight: number, drawOptions: TDrawOptions, horizontalZoom: number, horizontalZoomOffset: number, verticalZoom: number, cursor?: { x: number; y: number }, selection?: TWaveformSelection) {
-        drawStaticOscilloscope(this.overlayCallbacks(), ctx, canvasWidth, canvasHeight, drawOptions, horizontalZoom, horizontalZoomOffset, verticalZoom, cursor, selection);
+    static drawOscilloscope(ctx: CanvasRenderingContext2D, canvasWidth: number, canvasHeight: number, drawOptions: TDrawOptions, horizontalZoom: number, horizontalZoomOffset: number, verticalZoom: number, cursor?: { x: number; y: number }, selection?: TWaveformSelection, oscilloscopeYMin?: number, oscilloscopeYMax?: number) {
+        drawStaticOscilloscope(this.overlayCallbacks(), ctx, canvasWidth, canvasHeight, drawOptions, horizontalZoom, horizontalZoomOffset, verticalZoom, cursor, selection, oscilloscopeYMin, oscilloscopeYMax);
     }
     /**
      * Draws the scope in spectroscope mode.
@@ -282,8 +297,8 @@ export class StaticScope {
      * @param {number} magnitudeDbMax The upper dB-axis limit.
      * @returns {[number, { type: string; data: any }[]][]} An array of events to be drawn.
      */
-    static drawGrid(ctx: CanvasRenderingContext2D, canvasWidth: number, canvasHeight: number, drawStartValue: number, drawEndValue: number, stabilizationOffset: number, verticalScaleFactor: number, drawOptions: TDrawOptions, mode: EScopeMode, freqScaleMode?: EFreqScaleMode, magnitudeScaleMode?: MagnitudeScaleMode, magnitudeDbMin = -100, magnitudeDbMax = 0) {
-        return drawStaticScopeGrid(ctx, canvasWidth, canvasHeight, drawStartValue, drawEndValue, stabilizationOffset, verticalScaleFactor, drawOptions, mode, freqScaleMode, magnitudeScaleMode, magnitudeDbMin, magnitudeDbMax);
+    static drawGrid(ctx: CanvasRenderingContext2D, canvasWidth: number, canvasHeight: number, drawStartValue: number, drawEndValue: number, stabilizationOffset: number, verticalScaleFactor: number, drawOptions: TDrawOptions, mode: EScopeMode, freqScaleMode?: EFreqScaleMode, magnitudeScaleMode?: MagnitudeScaleMode, magnitudeDbMin = -100, magnitudeDbMax = 0, oscilloscopeYMin?: number, oscilloscopeYMax?: number) {
+        return drawStaticScopeGrid(ctx, canvasWidth, canvasHeight, drawStartValue, drawEndValue, stabilizationOffset, verticalScaleFactor, drawOptions, mode, freqScaleMode, magnitudeScaleMode, magnitudeDbMin, magnitudeDbMax, oscilloscopeYMin, oscilloscopeYMax);
     }
     /**
      * Draws event information on the canvas.
@@ -400,6 +415,15 @@ export class StaticScope {
         this.inputMagnitudeDbMax.addEventListener("change", () => {
             this.magnitudeDbMax = this.inputMagnitudeDbMax.valueAsNumber;
         });
+        this.selectOscilloscopeYRange.addEventListener("change", () => {
+            this.oscilloscopeYRangePreset = this.selectOscilloscopeYRange.value as OscilloscopeYRangePreset;
+        });
+        this.inputOscilloscopeYMin.addEventListener("change", () => {
+            this.oscilloscopeYMin = this.inputOscilloscopeYMin.valueAsNumber;
+        });
+        this.inputOscilloscopeYMax.addEventListener("change", () => {
+            this.oscilloscopeYMax = this.inputOscilloscopeYMax.valueAsNumber;
+        });
         this.btnDownload.addEventListener("click", () => {
             const csv = buildScopeCsv(this.mode, this.data);
             if (csv) downloadTextFile(csv, "data.csv");
@@ -461,7 +485,23 @@ export class StaticScope {
                 StaticScope.drawInterleaved(this.ctx, canvasWidth, canvasHeight, this.data, this.zoom, this.zoomOffset, this.vzoom, this.cursor, this.selection);
                 break;
             case EScopeMode.Oscilloscope:
-                StaticScope.drawOscilloscope(this.ctx, canvasWidth, canvasHeight, this.data, this.zoom, this.zoomOffset, this.vzoom, this.cursor, this.selection);
+                if (this._oscilloscopeYRangePreset === "-1,1") {
+                    StaticScope.drawOscilloscope(this.ctx, canvasWidth, canvasHeight, this.data, this.zoom, this.zoomOffset, this.vzoom, this.cursor, this.selection);
+                } else {
+                    StaticScope.drawOscilloscope(
+                        this.ctx,
+                        canvasWidth,
+                        canvasHeight,
+                        this.data,
+                        this.zoom,
+                        this.zoomOffset,
+                        this.vzoom,
+                        this.cursor,
+                        this.selection,
+                        this._oscilloscopeYMin,
+                        this._oscilloscopeYMax
+                    );
+                }
                 break;
             case EScopeMode.Spectroscope:
                 StaticScope.drawSpectroscope(this.ctx, canvasWidth, canvasHeight, this.data, this.zoom, this.zoomOffset, this.cursor, this.freqScaleMode, this.magnitudeScaleMode, this.magnitudeDbMin, this.magnitudeDbMax);
@@ -627,6 +667,56 @@ export class StaticScope {
         this.inputMagnitudeDbMax.value = `${newMaximum}`;
         this.draw();
     }
+    /** Gets the active oscilloscope Y-range preset. */
+    get oscilloscopeYRangePreset() {
+        return this._oscilloscopeYRangePreset;
+    }
+    /** Sets the oscilloscope Y-range preset (`"-1,1"`, `"0,1"`, or `"custom"`). */
+    set oscilloscopeYRangePreset(preset: OscilloscopeYRangePreset) {
+        this._oscilloscopeYRangePreset = preset;
+        this.selectOscilloscopeYRange.value = preset;
+        if (preset === "-1,1") {
+            this._oscilloscopeYMin = -1;
+            this._oscilloscopeYMax = 1;
+        } else if (preset === "0,1") {
+            this._oscilloscopeYMin = 0;
+            this._oscilloscopeYMax = 1;
+        }
+        this.inputOscilloscopeYMin.value = `${this._oscilloscopeYMin}`;
+        this.inputOscilloscopeYMax.value = `${this._oscilloscopeYMax}`;
+        this.divOscilloscopeYRange.style.display = this.mode === EScopeMode.Oscilloscope && preset === "custom"
+            ? ""
+            : "none";
+        this.draw();
+    }
+    /** Gets the lower oscilloscope Y-axis limit. */
+    get oscilloscopeYMin() {
+        return this._oscilloscopeYMin;
+    }
+    /** Sets the lower oscilloscope Y-axis limit when below the upper limit. */
+    set oscilloscopeYMin(newMinimum: number) {
+        if (!Number.isFinite(newMinimum) || newMinimum >= this._oscilloscopeYMax) {
+            this.inputOscilloscopeYMin.value = `${this._oscilloscopeYMin}`;
+            return;
+        }
+        this._oscilloscopeYMin = newMinimum;
+        this.inputOscilloscopeYMin.value = `${newMinimum}`;
+        this.draw();
+    }
+    /** Gets the upper oscilloscope Y-axis limit. */
+    get oscilloscopeYMax() {
+        return this._oscilloscopeYMax;
+    }
+    /** Sets the upper oscilloscope Y-axis limit when above the lower limit. */
+    set oscilloscopeYMax(newMaximum: number) {
+        if (!Number.isFinite(newMaximum) || newMaximum <= this._oscilloscopeYMin) {
+            this.inputOscilloscopeYMax.value = `${this._oscilloscopeYMax}`;
+            return;
+        }
+        this._oscilloscopeYMax = newMaximum;
+        this.inputOscilloscopeYMax.value = `${newMaximum}`;
+        this.draw();
+    }
     /**
      * Gets the current scope display mode.
      * @type {EScopeMode}
@@ -653,7 +743,10 @@ export class StaticScope {
             btnScale: this.btnScale,
             btnMagnitude: this.btnMagnitude,
             divMagnitudeDbRange: this.divMagnitudeDbRange,
-            magnitudeScaleMode: this.magnitudeScaleMode
+            magnitudeScaleMode: this.magnitudeScaleMode,
+            selectOscilloscopeYRange: this.selectOscilloscopeYRange,
+            divOscilloscopeYRange: this.divOscilloscopeYRange,
+            oscilloscopeYRangePreset: this.oscilloscopeYRangePreset
         });
         this.draw();
     }
