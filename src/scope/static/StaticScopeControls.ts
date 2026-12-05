@@ -5,6 +5,7 @@ import {
     getStaticScopeIconClassName,
     getStaticScopeModeName
 } from "../ScopeModes";
+import type { OscilloscopeYRangePreset } from "../OscilloscopeRange";
 
 export type StaticScopeControls = {
     /** Main drawing canvas displayed for all non-data modes. */
@@ -35,6 +36,14 @@ export type StaticScopeControls = {
     inputMagnitudeDbMin: HTMLInputElement;
     /** Upper dB-axis limit input. */
     inputMagnitudeDbMax: HTMLInputElement;
+    /** Y-axis range preset selector for oscilloscope mode. */
+    selectOscilloscopeYRange: HTMLSelectElement;
+    /** Container for custom oscilloscope Y-axis limits. */
+    divOscilloscopeYRange: HTMLDivElement;
+    /** Lower oscilloscope Y-axis limit input. */
+    inputOscilloscopeYMin: HTMLInputElement;
+    /** Upper oscilloscope Y-axis limit input. */
+    inputOscilloscopeYMax: HTMLInputElement;
     /** CSV download button. */
     btnDownload: HTMLButtonElement;
     /** Icon inside the mode cycling button. */
@@ -59,6 +68,9 @@ type ModeControlUpdate = {
     btnMagnitude: HTMLButtonElement;
     divMagnitudeDbRange: HTMLDivElement;
     magnitudeScaleMode: MagnitudeScaleMode;
+    selectOscilloscopeYRange?: HTMLSelectElement;
+    divOscilloscopeYRange?: HTMLDivElement;
+    oscilloscopeYRangePreset?: OscilloscopeYRangePreset;
 };
 
 const enableTooltip = (element: HTMLElement) => {
@@ -90,11 +102,13 @@ const createTooltipButton = (
     return button;
 };
 
-const createMagnitudeDbInput = (
+const createRangeNumberInput = (
     rangeContainer: HTMLDivElement,
     className: string,
     labelText: string,
-    defaultValue: number
+    defaultValue: number,
+    step: string,
+    ariaLabel: string
 ) => {
     const label = document.createElement("label");
     label.className = "static-scope-ui-db-label";
@@ -102,13 +116,27 @@ const createMagnitudeDbInput = (
     const input = document.createElement("input");
     input.className = className;
     input.type = "number";
-    input.step = "1";
+    input.step = step;
     input.value = `${defaultValue}`;
-    input.setAttribute("aria-label", `${labelText} magnitude in dB`);
+    input.setAttribute("aria-label", ariaLabel);
     label.appendChild(input);
     rangeContainer.appendChild(label);
     return input;
 };
+
+const createMagnitudeDbInput = (
+    rangeContainer: HTMLDivElement,
+    className: string,
+    labelText: string,
+    defaultValue: number
+) => createRangeNumberInput(
+    rangeContainer,
+    className,
+    labelText,
+    defaultValue,
+    "1",
+    `${labelText} magnitude in dB`
+);
 
 /**
  * Finds or creates every DOM node owned by `StaticScope`.
@@ -165,6 +193,8 @@ export const createStaticScopeControls = (container: HTMLDivElement): StaticScop
     let btnScale: HTMLButtonElement;
     let btnMagnitude: HTMLButtonElement;
     let divMagnitudeDbRange: HTMLDivElement;
+    let selectOscilloscopeYRange: HTMLSelectElement;
+    let divOscilloscopeYRange: HTMLDivElement;
     let btnDownload: HTMLButtonElement;
 
     for (let index = 0; index < controllerDiv.children.length; index++) {
@@ -176,6 +206,8 @@ export const createStaticScopeControls = (container: HTMLDivElement): StaticScop
         if (element.classList.contains("static-scope-ui-scale")) btnScale = element as HTMLButtonElement;
         if (element.classList.contains("static-scope-ui-magnitude")) btnMagnitude = element as HTMLButtonElement;
         if (element.classList.contains("static-scope-ui-db-range")) divMagnitudeDbRange = element as HTMLDivElement;
+        if (element.classList.contains("static-scope-ui-yrange-select")) selectOscilloscopeYRange = element as HTMLSelectElement;
+        if (element.classList.contains("static-scope-ui-yrange-custom")) divOscilloscopeYRange = element as HTMLDivElement;
         if (element.classList.contains("static-scope-ui-download")) btnDownload = element as HTMLButtonElement;
     }
 
@@ -197,6 +229,33 @@ export const createStaticScopeControls = (container: HTMLDivElement): StaticScop
     let inputMagnitudeDbMax = divMagnitudeDbRange.querySelector<HTMLInputElement>(".static-scope-ui-db-max");
     if (!inputMagnitudeDbMin) inputMagnitudeDbMin = createMagnitudeDbInput(divMagnitudeDbRange, "static-scope-ui-db-min", "Bottom", -100);
     if (!inputMagnitudeDbMax) inputMagnitudeDbMax = createMagnitudeDbInput(divMagnitudeDbRange, "static-scope-ui-db-max", "Top", 0);
+    if (!selectOscilloscopeYRange) {
+        selectOscilloscopeYRange = document.createElement("select");
+        selectOscilloscopeYRange.className = "static-scope-ui-yrange-select btn btn-outline-light btn-sm btn-overlay";
+        selectOscilloscopeYRange.setAttribute("aria-label", "Oscilloscope Y range");
+        selectOscilloscopeYRange.title = "Y-axis Range";
+        [
+            { value: "-1,1", label: "[-1, 1]" },
+            { value: "0,1", label: "[0, 1]" },
+            { value: "custom", label: "Custom" }
+        ].forEach(({ value, label }) => {
+            const option = document.createElement("option");
+            option.value = value;
+            option.textContent = label;
+            selectOscilloscopeYRange.appendChild(option);
+        });
+        controllerDiv.appendChild(selectOscilloscopeYRange);
+    }
+    if (!divOscilloscopeYRange) {
+        divOscilloscopeYRange = document.createElement("div");
+        divOscilloscopeYRange.className = "static-scope-ui-db-range static-scope-ui-yrange-custom";
+        divOscilloscopeYRange.style.display = "none";
+        controllerDiv.appendChild(divOscilloscopeYRange);
+    }
+    let inputOscilloscopeYMin = divOscilloscopeYRange.querySelector<HTMLInputElement>(".static-scope-ui-yrange-min");
+    let inputOscilloscopeYMax = divOscilloscopeYRange.querySelector<HTMLInputElement>(".static-scope-ui-yrange-max");
+    if (!inputOscilloscopeYMin) inputOscilloscopeYMin = createRangeNumberInput(divOscilloscopeYRange, "static-scope-ui-yrange-min", "Bottom", -1, "0.1", "Bottom oscilloscope Y limit");
+    if (!inputOscilloscopeYMax) inputOscilloscopeYMax = createRangeNumberInput(divOscilloscopeYRange, "static-scope-ui-yrange-max", "Top", 1, "0.1", "Top oscilloscope Y limit");
     if (!btnDownload) btnDownload = createTooltipButton("static-scope-ui-download btn btn-outline-light btn-sm btn-overlay btn-overlay-icon", "Download Data", controllerDiv, '<i class="fas fa-download"></i>');
 
     let iSwitch: HTMLElement;
@@ -242,6 +301,10 @@ export const createStaticScopeControls = (container: HTMLDivElement): StaticScop
         divMagnitudeDbRange,
         inputMagnitudeDbMin,
         inputMagnitudeDbMax,
+        selectOscilloscopeYRange,
+        divOscilloscopeYRange,
+        inputOscilloscopeYMin,
+        inputOscilloscopeYMax,
         btnDownload,
         iSwitch,
         spanSwitch,
@@ -298,7 +361,10 @@ export const updateStaticScopeModeControls = ({
     btnScale,
     btnMagnitude,
     divMagnitudeDbRange,
-    magnitudeScaleMode
+    magnitudeScaleMode,
+    selectOscilloscopeYRange,
+    divOscilloscopeYRange,
+    oscilloscopeYRangePreset = "-1,1"
 }: ModeControlUpdate) => {
     iSwitch.className = getStaticScopeIconClassName(mode);
     spanSwitch.innerText = getStaticScopeModeName(mode);
@@ -307,6 +373,8 @@ export const updateStaticScopeModeControls = ({
         divData.style.display = "block";
         canvas.style.display = "none";
         [btnZoom, btnZoomIn, btnZoomOut, btnScale, btnMagnitude, divMagnitudeDbRange].forEach(control => control.style.display = "none");
+        if (selectOscilloscopeYRange) selectOscilloscopeYRange.style.display = "none";
+        if (divOscilloscopeYRange) divOscilloscopeYRange.style.display = "none";
         return;
     }
 
@@ -319,4 +387,13 @@ export const updateStaticScopeModeControls = ({
         && magnitudeScaleMode === MagnitudeScaleMode.Decibels
         ? ""
         : "none";
+    if (selectOscilloscopeYRange) {
+        selectOscilloscopeYRange.style.display = mode === StaticScopeMode.Oscilloscope ? "" : "none";
+    }
+    if (divOscilloscopeYRange) {
+        divOscilloscopeYRange.style.display = mode === StaticScopeMode.Oscilloscope
+            && oscilloscopeYRangePreset === "custom"
+            ? ""
+            : "none";
+    }
 };

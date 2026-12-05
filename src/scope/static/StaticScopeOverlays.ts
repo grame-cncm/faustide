@@ -64,7 +64,9 @@ export const drawStaticScopeGrid = (
     freqScaleMode?: EFreqScaleMode,
     magnitudeScaleMode = MagnitudeScaleMode.Decibels,
     magnitudeDbMin = -100,
-    magnitudeDbMax = 0
+    magnitudeDbMax = 0,
+    oscilloscopeYMin?: number,
+    oscilloscopeYMax?: number
 ): [number, { type: string; data: any }[]][] => {
     ctx.save();
     ctx.setLineDash([]);
@@ -278,10 +280,16 @@ export const drawStaticScopeGrid = (
     } else { // Time-domain Y axis
         ctx.strokeStyle = normalStrokeStyle;
         ctx.beginPath();
-        const ticks = getLinearAxisTicks(-verticalScaleFactor, verticalScaleFactor, 7);
+        const useCustomRange = mode === EScopeMode.Oscilloscope
+            && typeof oscilloscopeYMin === "number"
+            && typeof oscilloscopeYMax === "number"
+            && oscilloscopeYMax > oscilloscopeYMin;
+        const yMin = useCustomRange ? oscilloscopeYMin : -verticalScaleFactor;
+        const yMax = useCustomRange ? oscilloscopeYMax : verticalScaleFactor;
+        const ticks = getLinearAxisTicks(yMin, yMax, 7);
         for (let channelIndex = 0; channelIndex < channelCount; channelIndex++) {
             for (const tick of ticks) {
-                const position = (tick.value + verticalScaleFactor) / (2 * verticalScaleFactor);
+                const position = (tick.value - yMin) / (yMax - yMin);
                 const y = channelIndex * heightPerChannel + (1 - position) * heightPerChannel;
                 ctx.moveTo(leftMargin, y);
                 ctx.lineTo(canvasWidth, y);
