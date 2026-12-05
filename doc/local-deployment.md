@@ -7,7 +7,7 @@ does not publish files to a remote host.
 ## Prerequisites
 
 - Git
-- Node.js 20.12 or newer in the Node 20 release line, matching CI
+- Node.js 20.19+ (Node 20 line, as in CI), 22.13+ (Node 22 line) or 24+
 - npm (included with Node.js)
 - A current Chrome or Firefox browser
 
@@ -125,8 +125,8 @@ clear the local service worker and site data if the old bundle remains cached.
 
 ### Dependency installation or tests fail on Node 18
 
-Switch to Node 20.12 or newer and run `npm ci` again. Vitest 4 and its build
-tooling require Node APIs that are unavailable in Node 18.
+Switch to a supported Node version (see Prerequisites) and run `npm ci` again.
+Vitest 4 and its build tooling require Node APIs that are unavailable in Node 18.
 
 ### Real-time audio E2E tests report zero signal on macOS
 

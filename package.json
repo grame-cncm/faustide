@@ -22,7 +22,7 @@
     "version": "npm run build"
   },
   "engines": {
-    "node": ">=20.12"
+    "node": "^20.19.0 || ^22.13.0 || >=24"
   },
   "repository": {
     "type": "git",

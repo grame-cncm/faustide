@@ -172,8 +172,9 @@ The recommended browsers are the latest versions of Chrome and Firefox for Audio
 
 ## Building
 
-Install [Git](https://git-scm.com/downloads) and Node.js 20.12 or newer in the
-Node 20 release line, matching CI. npm is included with Node.js.
+Install [Git](https://git-scm.com/downloads) and Node.js 20.19 or newer in the
+Node 20 release line (CI uses Node 20), 22.13 or newer in the Node 22 line, or
+Node 24 and later. npm is included with Node.js.
 
 Clone a copy of the repo then change to the directory:
 
