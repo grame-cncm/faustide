@@ -10,9 +10,11 @@ vi.mock("../MeterNode", () => ({
     createMeterNode,
     GainUI: class GainUI {
         value = 0;
+        container: HTMLDivElement;
         channels = 2;
 
         constructor(container: HTMLDivElement, meterNode: any, gainNode: any) {
+            this.container = container;
             gainUiInstances.push({ container, meterNode, gainNode, instance: this });
         }
     }
@@ -22,6 +24,7 @@ class AudioNodeMock {
     channelCount = 0;
     maxChannelCount = 2;
     channelInterpretation = "speakers";
+    gain = { value: 1 };
     connect = vi.fn(() => this);
     disconnect = vi.fn();
 }
@@ -79,7 +82,8 @@ describe("AudioEngine", () => {
 
         expect(AudioContextConstructor).toHaveBeenCalledTimes(1);
         expect(context.resume).toHaveBeenCalledTimes(1);
-        expect(createMeterNode).toHaveBeenCalledTimes(1);
+        // One meter for the input fader, one for the output volume stage.
+        expect(createMeterNode).toHaveBeenCalledTimes(2);
         expect(gainUiInstances).toHaveLength(1);
         expect(env.outputEnabled).toBe(true);
         expect(env.destination).toBe(context.destination);
@@ -123,5 +127,67 @@ describe("AudioEngine", () => {
         expect(getUserMedia).toHaveBeenCalledTimes(1);
         expect(getUserMedia).toHaveBeenCalledWith({ audio: { deviceId: "device-a", echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
         expect(context.createMediaStreamSource).toHaveBeenCalledWith(stream);
+    });
+
+    it("builds the output volume stage once, in front of the destination", async () => {
+        const { AudioEngine } = await import("../runtime/AudioEngine");
+        const env: any = {
+            dspConnectedToInput: false,
+            dspConnectedToOutput: false,
+            inputEnabled: false,
+            outputEnabled: false
+        };
+        const context = new AudioContextMock();
+        (window as any).AudioContext = vi.fn(function AudioContext() {
+            return context;
+        });
+        (window as any).webkitAudioContext = undefined;
+        const outputGainContainer = document.createElement("div");
+
+        const engine = new AudioEngine({
+            env,
+            gainContainer: document.createElement("div"),
+            outputGainContainer
+        });
+
+        await engine.initialize();
+        const { gainOutput, meterOutput, gainUIOutput } = env;
+        expect(gainOutput.connect).toHaveBeenCalledWith(context.destination);
+        expect(gainOutput.connect).toHaveBeenCalledWith(meterOutput, 0, 0);
+        // The meter is pulled through a muted gain so it never adds to the output.
+        const meterSink = (meterOutput.connect as any).mock.calls[0][0];
+        expect(meterSink.gain.value).toBe(0);
+        expect(meterSink.connect).toHaveBeenCalledWith(context.destination);
+        const outputUi = gainUiInstances.find(e => e.container === outputGainContainer);
+        expect(outputUi).toMatchObject({ meterNode: meterOutput, gainNode: gainOutput, instance: gainUIOutput });
+
+        // A later initialization (e.g. an input device change) keeps the nodes
+        // and the user's volume, unlike the input fader which is reset to 0 dB.
+        gainUIOutput.value = -12;
+        await engine.initialize();
+        expect(env.gainOutput).toBe(gainOutput);
+        expect(env.gainUIOutput).toBe(gainUIOutput);
+        expect(gainUIOutput.value).toBe(-12);
+        expect(createMeterNode).toHaveBeenCalledTimes(2);
+    });
+
+    it("creates the output gain without a fader when no container is given", async () => {
+        const { AudioEngine } = await import("../runtime/AudioEngine");
+        const env: any = {
+            dspConnectedToInput: false,
+            dspConnectedToOutput: false,
+            inputEnabled: false,
+            outputEnabled: false
+        };
+        const context = new AudioContextMock();
+        (window as any).AudioContext = vi.fn(function AudioContext() {
+            return context;
+        });
+        (window as any).webkitAudioContext = undefined;
+
+        await new AudioEngine({ env, gainContainer: document.createElement("div") }).initialize();
+
+        expect(env.gainOutput.connect).toHaveBeenCalledWith(context.destination);
+        expect(env.gainUIOutput).toBeUndefined();
     });
 });

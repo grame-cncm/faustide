@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { AudioGraphState } from "../runtime/state/AudioGraphState";
 import type { FaustEditorAudioEnv } from "../runtime/types";
 
@@ -63,5 +63,36 @@ describe("AudioGraphState", () => {
         expect(env.currentInput).toBe("-1");
         expect(env.splitterOutput).toBe(splitter);
         expect(env.destination).toBe(destination);
+    });
+
+    it("routes the DSP output through the output gain when it exists", () => {
+        const env = makeEnv();
+        const state = new AudioGraphState(env);
+        const destination = { id: "destination" } as any;
+        const gainOutput = { id: "gainOutput" } as any;
+        const node = { connect: vi.fn(), disconnect: vi.fn() } as any;
+        state.setDestination(destination);
+        env.gainOutput = gainOutput;
+        state.setCurrentDsp(node);
+
+        expect(state.outputNode).toBe(gainOutput);
+        state.connectToOutput(node);
+        expect(node.connect).toHaveBeenCalledWith(gainOutput);
+        expect(env.dspConnectedToOutput).toBe(true);
+
+        state.disconnectFromOutput();
+        expect(node.disconnect).toHaveBeenCalledWith(gainOutput);
+        expect(env.dspConnectedToOutput).toBe(false);
+    });
+
+    it("falls back to the destination when no output gain was built", () => {
+        const env = makeEnv();
+        const state = new AudioGraphState(env);
+        const destination = { id: "destination" } as any;
+        const node = { connect: vi.fn() } as any;
+        state.setDestination(destination);
+
+        state.connectToOutput(node);
+        expect(node.connect).toHaveBeenCalledWith(destination);
     });
 });

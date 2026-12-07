@@ -17,6 +17,7 @@ This document records the `src/index.ts` refactor plan and the current post-refa
 - The remaining dense code in `index.ts` is deliberate wiring: cross-controller callback bridges, late-bound controller references, browser globals such as `navigator.mediaDevices`, and compatibility exposure.
 - The shared mutable runtime environment (`FaustEditor*Env`) is no longer written by reference from many sites: Phase 12 routed every audio/scope mutation and the DSP graph connect/disconnect through `AudioGraphState`/`ScopeState`, and named the run/diagram seam (`RuntimeActions`). The composition root has a single remaining late binding (`dspCompileController`), a genuine initialization cycle.
 - Static plots now retain magnitude and phase from one FFT pass, support automatic/rectangular/Hann/Blackman FFT windows, default offline analysis to an unscaled rectangular FFT so a unit impulse is flat at 0 dB with zero phase, read offline phase from the FFT window beginning at capture sample zero, retain the reference plotter's symmetric-Hann plus `N/4` convention, support dBFS/linear-amplitude magnitude views with explicit bottom/top dB limits, expose a degree-labelled phase mode, use zoom-aware linear/log frequency ticks, and keep cursor-anchored zoom state over a wider horizontal and vertical range. Waveform plots add sample-rate-derived second ticks, drag selection with sample/time duration and clipboard CSV export, axis-specific double-click zoom reset, and a column-major Data view.
+- The DSP reaches the destination through an output volume stage (`gainOutput`, metered by `meterOutput`, controlled by the `#output-gain` fader `gainUIOutput`) built once by `AudioEngine`; `AudioGraphState.connectToOutput`/`disconnectFromOutput` target it. It scales only what is heard: the output analyser, plot, and recorder read the DSP before it, and it is not reset when the audio graph is re-initialized (issue #35).
 - Generated Faust UI messages use the native browser event boundary, and remembered parameters are resent to both the embedded UI and an already-open popup so their controls match the values restored into a newly compiled DSP.
 - The planned structural extraction work is complete through Phase 11 (scope rendering factorization). Remaining work is manual validation and normal maintenance, not another large extraction pass.
 
@@ -88,8 +89,8 @@ The plan above is driven by characterization testing: behavior is locked down wi
 | Layer | Tool | Script | Scope |
 |-------|------|--------|-------|
 | Lint / style | ESLint + Stylelint | `npm test` (`test-eslint`, `test-stylelint`) | static quality gate |
-| Unit / jsdom integration | Vitest | `npm run test:unit` (`:watch`, `test:coverage`) | 86 files, 606 tests |
-| Browser end-to-end | Playwright | `npm run test:e2e` | 76 tests against the built `dist/` |
+| Unit / jsdom integration | Vitest | `npm run test:unit` (`:watch`, `test:coverage`) | 90 files, 666 tests |
+| Browser end-to-end | Playwright | `npm run test:e2e` | 87 tests against the built `dist/` |
 
 ### Unit and integration layer (Vitest)
 
@@ -761,7 +762,7 @@ The concrete problem is measurable. A grep for env field writes (excluding tests
 | `inputEnabled`, `currentInput` | `AudioInputController` | `AudioGraphState` (input section) |
 | `destination` | `AudioEngine`, `AudioDeviceController` (2) | `AudioGraphState` |
 | `dsp`, `splitterOutput` | `DspRunner` | `AudioGraphState`, set via `AudioEngine` |
-| `audioCtx`, `meterInput`, `gainInput`, `gainUIInput`, `splitterInput`, `analyserInput`, `analyserOutput` | `AudioEngine` | `AudioGraphState` |
+| `audioCtx`, `meterInput`, `gainInput`, `gainUIInput`, `splitterInput`, `analyserInput`, `analyserOutput`, `gainOutput`, `meterOutput`, `gainUIOutput` | `AudioEngine` | `AudioGraphState` |
 | `inputs` | `AudioEngine` | `AudioGraphState` |
 | `inputScope`, `outputScope`, `plotScope`, `analysersInited` | `AnalyserScopeController` | `ScopeState` |
 | `uiPopup` | `FaustUiController` | `FaustUiController` (private) |

@@ -71,8 +71,9 @@ export type FaustEditorEnv = {
  * Live audio-graph state owned by {@link AudioEngine} and the audio controllers.
  *
  * Holds the AudioContext, the input/output meter–splitter–analyser chain, the
- * cache of input sources, the current DSP node, and the boolean flags tracking
- * whether the DSP is wired to input/output and whether each side is enabled.
+ * output volume gain/meter in front of the destination, the cache of input
+ * sources, the current DSP node, and the boolean flags tracking whether the DSP
+ * is wired to input/output and whether each side is enabled.
  */
 export type FaustEditorAudioEnv = {
     audioCtx?: AudioContext;
@@ -86,6 +87,9 @@ export type FaustEditorAudioEnv = {
     inputs?: { [deviceId: string]: MediaStreamAudioSourceNode | MediaElementAudioSourceNode };
     currentInput?: string;
     destination?: MediaStreamAudioDestinationNode | AudioDestinationNode;
+    gainOutput?: GainNode;
+    meterOutput?: MeterNode;
+    gainUIOutput?: GainUI;
     dsp?: FaustScriptProcessorNode | FaustAudioWorkletNode;
     dspConnectedToOutput: boolean;
     dspConnectedToInput: boolean;

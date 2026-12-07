@@ -1,0 +1,81 @@
+import { expect, Page, test } from "@playwright/test";
+import { openApp, runDsp, setEditorCode } from "./helpers";
+
+// A 0.5-amplitude sine has an RMS of 0.5 / sqrt(2), i.e. about -9.03 dBFS.
+const SINE_DSP = "import(\"stdfaust.lib\");\nprocess = os.osc(440) * 0.5 <: _, _;";
+const SINE_DB = 20 * Math.log10(0.5 / Math.SQRT2);
+
+// Level (dBFS) measured by the output meter, which taps the volume gain, so it
+// is the level actually sent to the destination.
+const outputMeterDb = (page: Page) => page.evaluate(() => window.faustEnv.audioEnv.gainUIOutput.state.levels[0]);
+
+// RMS of the output analyser, which reads the DSP before the volume stage.
+const analyserRms = (page: Page) => page.evaluate(() => {
+    const analyser = window.faustEnv.audioEnv.analyserOutput;
+    const data = new Float32Array(analyser.fftSize);
+    analyser.getFloatTimeDomainData(data);
+    let sum = 0;
+    for (let i = 0; i < data.length; i++) sum += data[i] * data[i];
+    return Math.sqrt(sum / data.length);
+});
+
+const outputGain = (page: Page) => page.evaluate(() => window.faustEnv.audioEnv.gainOutput.gain.value);
+
+test.describe("Output volume", () => {
+    test("the DSP reaches the destination through the output gain at unity by default", async ({ page }) => {
+        await openApp(page);
+        await setEditorCode(page, SINE_DSP);
+        await runDsp(page);
+
+        await expect(page.locator("#output-gain canvas")).toBeVisible();
+        expect(await outputGain(page)).toBe(1);
+        await expect.poll(() => outputMeterDb(page), { timeout: 15000 }).toBeCloseTo(SINE_DB, 0);
+    });
+
+    test("the volume scales the output level without touching the analyser", async ({ page }) => {
+        await openApp(page);
+        await setEditorCode(page, SINE_DSP);
+        await runDsp(page);
+        await expect.poll(() => outputMeterDb(page), { timeout: 15000 }).toBeCloseTo(SINE_DB, 0);
+
+        await page.evaluate(() => { window.faustEnv.audioEnv.gainUIOutput.value = -20; });
+        await expect.poll(() => outputMeterDb(page), { timeout: 15000 }).toBeCloseTo(SINE_DB - 20, 0);
+        // The analyser (and the recorder/plot, fed from the DSP) keep the DSP's own level.
+        await expect.poll(() => analyserRms(page)).toBeCloseTo(0.5 / Math.SQRT2, 1);
+    });
+
+    test("the fader sets the volume by click and resets to 0 dB on double-click", async ({ page }) => {
+        await openApp(page);
+        await setEditorCode(page, SINE_DSP);
+        await runDsp(page);
+        const canvas = page.locator("#output-gain canvas");
+        const box = await canvas.boundingBox();
+
+        // The fader is linear in dB over [-70, +10]: three quarters of the width is -10 dB.
+        await canvas.click({ position: { x: box.width * 0.75, y: 2 } });
+        // The fader snaps to whole pixels, so compare against its actual value.
+        await expect.poll(() => page.evaluate(() => window.faustEnv.audioEnv.gainUIOutput.value)).toBeCloseTo(-10, 0);
+        const faderDb = await page.evaluate(() => window.faustEnv.audioEnv.gainUIOutput.value);
+        expect(await outputGain(page)).toBeCloseTo(10 ** (faderDb / 20), 5);
+        await expect.poll(() => outputMeterDb(page), { timeout: 15000 }).toBeCloseTo(SINE_DB - 10, 0);
+
+        await canvas.dblclick({ position: { x: box.width * 0.25, y: 2 } });
+        await expect.poll(() => outputGain(page)).toBe(1);
+    });
+
+    test("the volume survives a recompile and the DAC toggle", async ({ page }) => {
+        await openApp(page);
+        await setEditorCode(page, SINE_DSP);
+        await runDsp(page);
+        await page.evaluate(() => { window.faustEnv.audioEnv.gainUIOutput.value = -20; });
+
+        await page.locator(".btn-dac").first().click();
+        await expect.poll(() => page.evaluate(() => window.faustEnv.audioEnv.dspConnectedToOutput)).toBe(false);
+        await expect.poll(() => outputMeterDb(page), { timeout: 15000 }).toBe(-Infinity);
+        await page.locator(".btn-dac").first().click();
+
+        await page.locator("#btn-run").click();
+        await expect.poll(() => outputMeterDb(page), { timeout: 15000 }).toBeCloseTo(SINE_DB - 20, 0);
+        expect(await page.evaluate(() => window.faustEnv.audioEnv.gainUIOutput.value)).toBe(-20);
+    });
+});
