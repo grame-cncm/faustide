@@ -22,7 +22,8 @@ import type { StaticScope } from "../StaticScope";
  *
  * Produced by `createCompileOptions` and persisted through
  * {@link EditorSettingsStore}; mixes editor preferences (plot, voices, export
- * target) with Faust compiler arguments (`args`, `useDouble`, `useWorklet`).
+ * target, output volume in dB) with Faust compiler arguments (`args`,
+ * `useDouble`, `useWorklet`).
  */
 export type FaustEditorCompileOptions = {
     mainFile?: string;
@@ -47,6 +48,7 @@ export type FaustEditorCompileOptions = {
     guiBuilderUrl: string;
     exportPlatform: string;
     exportArch: string;
+    outputVolume: number;
 };
 
 /**
@@ -71,8 +73,9 @@ export type FaustEditorEnv = {
  * Live audio-graph state owned by {@link AudioEngine} and the audio controllers.
  *
  * Holds the AudioContext, the input/output meter–splitter–analyser chain, the
- * cache of input sources, the current DSP node, and the boolean flags tracking
- * whether the DSP is wired to input/output and whether each side is enabled.
+ * output volume gain/meter in front of the destination, the cache of input
+ * sources, the current DSP node, and the boolean flags tracking whether the DSP
+ * is wired to input/output and whether each side is enabled.
  */
 export type FaustEditorAudioEnv = {
     audioCtx?: AudioContext;
@@ -86,6 +89,9 @@ export type FaustEditorAudioEnv = {
     inputs?: { [deviceId: string]: MediaStreamAudioSourceNode | MediaElementAudioSourceNode };
     currentInput?: string;
     destination?: MediaStreamAudioDestinationNode | AudioDestinationNode;
+    gainOutput?: GainNode;
+    meterOutput?: MeterNode;
+    gainUIOutput?: GainUI;
     dsp?: FaustScriptProcessorNode | FaustAudioWorkletNode;
     dspConnectedToOutput: boolean;
     dspConnectedToInput: boolean;

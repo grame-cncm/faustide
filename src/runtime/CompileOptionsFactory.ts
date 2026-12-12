@@ -35,6 +35,7 @@ export function createCompileOptions(options: CompileOptionsFactoryOptions): Fau
         guiBuilderUrl: "https://mainline.i3s.unice.fr/fausteditorweb/dist/PedalEditor/Front-End/",
         exportPlatform: "source",
         exportArch: "cplusplus",
+        outputVolume: 0,
         ...options.savedOptions,
         realtimeCompile: false,
         args: ["-f", "10", "-I", options.projectDir]

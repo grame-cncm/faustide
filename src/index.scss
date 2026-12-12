@@ -544,6 +544,14 @@ body {
                 & audio {
                     display: none;
                 }
+                & > #output-gain {
+                    position: relative;
+                    margin-top: 6px;
+                    & > canvas {
+                        position: relative;
+                        width: 100%;
+                    }
+                }
                 & > #btn-dac {
                     margin-top: 4px;
                 }

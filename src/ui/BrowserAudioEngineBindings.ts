@@ -5,6 +5,7 @@ type UnlockTarget = {
 
 type BrowserAudioEngineOptions = {
     gainContainer: HTMLDivElement;
+    outputGainContainer: HTMLDivElement;
     mediaElementProvider: () => HTMLMediaElement | null;
     unlockTarget: UnlockTarget;
     onStateChange: (state: AudioContextState) => void;
@@ -18,8 +19,9 @@ type BrowserAudioEngineBindingsOptions = {
  * Builds the browser DOM adapters required by AudioEngine.
  *
  * AudioEngine stays free of jQuery and concrete selectors. This binding class
- * is the small UI-side adapter that knows where the input gain container,
- * sample-player media element, and browser gesture unlock target live.
+ * is the small UI-side adapter that knows where the input and output gain
+ * containers, sample-player media element, and browser gesture unlock target
+ * live.
  */
 export class BrowserAudioEngineBindings {
     private readonly onStateChange: (state: AudioContextState) => void;
@@ -37,6 +39,7 @@ export class BrowserAudioEngineBindings {
     createOptions(): BrowserAudioEngineOptions {
         return {
             gainContainer: $<HTMLDivElement>("#input-gain")[0],
+            outputGainContainer: $<HTMLDivElement>("#output-gain")[0],
             mediaElementProvider: () => $<HTMLAudioElement>("#source-waveform audio")[0] || null,
             unlockTarget: {
                 add: handler => $("body").on("touchstart touchend mousedown keydown", handler),

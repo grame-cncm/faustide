@@ -215,6 +215,8 @@ $(async () => {
      */
     const audioEngine = new AudioEngine({
         env: audioEnv,
+        compileOptions,
+        saveEditorParams: () => runtimeSettings.saveCompileOptions(compileOptions),
         ...browserAudioEngineBindings.createOptions()
     });
     const initializeAudioContext = (deviceId?: string) => audioEngine.initialize(deviceId);

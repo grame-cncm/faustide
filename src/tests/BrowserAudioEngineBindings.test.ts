@@ -4,6 +4,7 @@ import { BrowserAudioEngineBindings } from "../ui/BrowserAudioEngineBindings";
 const setupDom = () => {
     document.body.innerHTML = `
         <div id="input-gain"></div>
+        <div id="output-gain"></div>
         <div id="source-waveform"><audio></audio></div>
     `;
 };
@@ -18,6 +19,7 @@ describe("BrowserAudioEngineBindings", () => {
         const options = new BrowserAudioEngineBindings({ onStateChange }).createOptions();
 
         expect(options.gainContainer).toBe($("#input-gain")[0]);
+        expect(options.outputGainContainer).toBe($("#output-gain")[0]);
         expect(options.mediaElementProvider()).toBe($("#source-waveform audio")[0]);
 
         options.onStateChange("running");
