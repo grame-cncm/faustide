@@ -56,11 +56,34 @@ test.describe("Output volume", () => {
         // The fader snaps to whole pixels, so compare against its actual value.
         await expect.poll(() => page.evaluate(() => window.faustEnv.audioEnv.gainUIOutput.value)).toBeCloseTo(-10, 0);
         const faderDb = await page.evaluate(() => window.faustEnv.audioEnv.gainUIOutput.value);
-        expect(await outputGain(page)).toBeCloseTo(10 ** (faderDb / 20), 5);
+        await expect.poll(() => outputGain(page)).toBeCloseTo(10 ** (faderDb / 20), 5);
         await expect.poll(() => outputMeterDb(page), { timeout: 15000 }).toBeCloseTo(SINE_DB - 10, 0);
 
         await canvas.dblclick({ position: { x: box.width * 0.25, y: 2 } });
-        await expect.poll(() => outputGain(page)).toBe(1);
+        await expect.poll(() => outputGain(page)).toBeCloseTo(1, 5);
+    });
+
+    test("a volume change glides to the new gain instead of stepping", async ({ page }) => {
+        await openApp(page);
+        await setEditorCode(page, SINE_DSP);
+        await runDsp(page);
+        await expect.poll(() => outputMeterDb(page), { timeout: 15000 }).toBeCloseTo(SINE_DB, 0);
+
+        // Move the fader from 0 to -40 dB and sample the gain as the audio thread renders it.
+        const samples = await page.evaluate(async () => {
+            const { gainUIOutput, gainOutput } = window.faustEnv.audioEnv;
+            gainUIOutput.value = -40;
+            const values: number[] = [];
+            const start = performance.now();
+            while (performance.now() - start < 100) {
+                values.push(gainOutput.gain.value);
+                await new Promise(resolve => setTimeout(resolve, 1));
+            }
+            return values;
+        });
+        // A step would only show 1 then 0.01; a glide goes through the values in between.
+        expect(samples.some(v => v > 0.02 && v < 0.98)).toBe(true);
+        expect(samples[samples.length - 1]).toBeCloseTo(0.01, 3);
     });
 
     test("the volume survives a recompile and the DAC toggle", async ({ page }) => {

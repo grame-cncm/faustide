@@ -77,10 +77,10 @@ describe("GainUI", () => {
         const container = document.createElement("div");
         document.body.appendChild(container);
         const meterNode: any = {};
-        const setValueAtTime = vi.fn();
-        const gainNode = { gain: { setValueAtTime } } as unknown as GainNode;
+        const setTargetAtTime = vi.fn();
+        const gainNode = { gain: { setTargetAtTime }, context: { currentTime: 2.5 } } as unknown as GainNode;
         const ui = new GainUI(container, meterNode, gainNode);
-        return { ui, setValueAtTime };
+        return { ui, setTargetAtTime };
     };
 
     beforeEach(() => {
@@ -95,16 +95,24 @@ describe("GainUI", () => {
     });
 
     it("maps the dB value to a linear gain (and mutes at -70 dB)", () => {
-        const { ui, setValueAtTime } = makeGainUI();
+        const { ui, setTargetAtTime } = makeGainUI();
 
         ui.value = 0;
-        expect(setValueAtTime).toHaveBeenLastCalledWith(1, 0);
+        expect(setTargetAtTime.mock.calls.at(-1)![0]).toBe(1);
 
         ui.value = -6;
-        expect(setValueAtTime.mock.calls.at(-1)![0]).toBeCloseTo(10 ** (-6 / 20), 5);
+        expect(setTargetAtTime.mock.calls.at(-1)![0]).toBeCloseTo(10 ** (-6 / 20), 5);
 
         ui.value = -70;
-        expect(setValueAtTime).toHaveBeenLastCalledWith(0, 0);
+        expect(setTargetAtTime.mock.calls.at(-1)![0]).toBe(0);
+    });
+
+    it("glides to the new gain from the current time instead of jumping", () => {
+        const { ui, setTargetAtTime } = makeGainUI();
+
+        ui.value = -20;
+        // A 10 ms time constant: no audible step, and within 1% of the target after about 50 ms.
+        expect(setTargetAtTime).toHaveBeenLastCalledWith(expect.closeTo(0.1, 5), 2.5, 0.01);
     });
 
     it("reports the normalized fader distance", () => {
@@ -136,12 +144,12 @@ describe("GainUI", () => {
     });
 
     it("sets the value when a pointer lands inside the fader", () => {
-        const { ui, setValueAtTime } = makeGainUI();
+        const { ui, setTargetAtTime } = makeGainUI();
         ui.interactionRect = [0, 0, 100, 40];
-        setValueAtTime.mockClear();
+        setTargetAtTime.mockClear();
 
         ui.handlePointerDown({ x: 50, y: 20, originalEvent: {} as MouseEvent });
         expect(ui.value).toBeCloseTo(-30, 5);
-        expect(setValueAtTime).toHaveBeenCalled();
+        expect(setTargetAtTime).toHaveBeenCalled();
     });
 });

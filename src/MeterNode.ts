@@ -76,6 +76,8 @@ declare interface GainUIProps {
     tribordercolor?: string;
     tricolor?: string;
 }
+/** Time constant (s) of the gain glide: a change is 99% done after about 50 ms. */
+const GAIN_GLIDE_TIME_CONSTANT = 0.01;
 /**
  * A Live-like meter UI with a gain controller.
  * Range from -70dB to +10dB, linear in dB unit.
@@ -208,7 +210,9 @@ export class GainUI {
     }
     set value(valueIn: number) {
         this.state.value = valueIn;
-        this.gainNode.gain.setValueAtTime(valueIn <= -70 ? 0 : 10 ** (valueIn / 20), 0);
+        // Glide to the new gain rather than stepping to it, so dragging or clicking the fader does not click or zip.
+        const { gain, context } = this.gainNode;
+        gain.setTargetAtTime(valueIn <= -70 ? 0 : 10 ** (valueIn / 20), context.currentTime, GAIN_GLIDE_TIME_CONSTANT);
         this.paint();
     }
     /** Fader fill ratio in [0, 1] for the current value within [min, max]. */
