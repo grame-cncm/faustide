@@ -18,6 +18,7 @@ This document records the `src/index.ts` refactor plan and the current post-refa
 - The shared mutable runtime environment (`FaustEditor*Env`) is no longer written by reference from many sites: Phase 12 routed every audio/scope mutation and the DSP graph connect/disconnect through `AudioGraphState`/`ScopeState`, and named the run/diagram seam (`RuntimeActions`). The composition root has a single remaining late binding (`dspCompileController`), a genuine initialization cycle.
 - Static plots now retain magnitude and phase from one FFT pass, support automatic/rectangular/Hann/Blackman FFT windows, default offline analysis to an unscaled rectangular FFT so a unit impulse is flat at 0 dB with zero phase, read offline phase from the FFT window beginning at capture sample zero, retain the reference plotter's symmetric-Hann plus `N/4` convention, support dBFS/linear-amplitude magnitude views with explicit bottom/top dB limits, expose a degree-labelled phase mode, use zoom-aware linear/log frequency ticks, and keep cursor-anchored zoom state over a wider horizontal and vertical range. Waveform plots add sample-rate-derived second ticks, drag selection with sample/time duration and clipboard CSV export, axis-specific double-click zoom reset, and a column-major Data view.
 - Generated Faust UI messages use the native browser event boundary, and remembered parameters are resent to both the embedded UI and an already-open popup so their controls match the values restored into a newly compiled DSP.
+- The Audio Output selector is enabled again. Picking a device calls `AudioEngine.setOutputDevice`, which moves the whole context with `AudioContext.setSinkId` (Chromium 110+) and opens all of the new device's channels; the graph itself does not change. It replaces the commented-out route through a `MediaStreamAudioDestinationNode` and a hidden `<audio>` element (its markup is removed). `AppRuntimeConfig` detects `setSinkId`, and `AudioDeviceController` keeps the selector disabled, with its "not supported" badge, when the browser lacks it or lists output devices without ids (no microphone permission). A device the browser refuses is reported through the alert.
 - The planned structural extraction work is complete through Phase 11 (scope rendering factorization). Remaining work is manual validation and normal maintenance, not another large extraction pass.
 
 ## Target architecture
@@ -88,8 +89,8 @@ The plan above is driven by characterization testing: behavior is locked down wi
 | Layer | Tool | Script | Scope |
 |-------|------|--------|-------|
 | Lint / style | ESLint + Stylelint | `npm test` (`test-eslint`, `test-stylelint`) | static quality gate |
-| Unit / jsdom integration | Vitest | `npm run test:unit` (`:watch`, `test:coverage`) | 90 files, 665 tests |
-| Browser end-to-end | Playwright | `npm run test:e2e` | 83 tests against the built `dist/` |
+| Unit / jsdom integration | Vitest | `npm run test:unit` (`:watch`, `test:coverage`) | 90 files, 668 tests |
+| Browser end-to-end | Playwright | `npm run test:e2e` | 87 tests against the built `dist/` |
 
 ### Unit and integration layer (Vitest)
 
@@ -742,7 +743,7 @@ The work is behavior-preserving: the runtime keeps mutating the same logical sta
 
 Current Phase 12 progress:
 
-- `src/runtime/state/AudioGraphState.ts` wraps the audio slice of the env record. Every write of `dsp`, `dspConnectedToInput/Output`, `inputEnabled`, `outputEnabled`, `currentInput`, `splitterOutput`, and `destination` now funnels through it (`DspRunner`, `AudioEngine`, `FaustUiController`, `AudioInputController`, `AudioOutputController`, `AudioDeviceController`). The connection flags that were assigned from five and three scattered sites now have a single writer each.
+- `src/runtime/state/AudioGraphState.ts` wraps the audio slice of the env record. Every write of `dsp`, `dspConnectedToInput/Output`, `inputEnabled`, `outputEnabled`, `currentInput`, `splitterOutput`, and `destination` now funnels through it (`DspRunner`, `AudioEngine`, `FaustUiController`, `AudioInputController`, `AudioOutputController`; `AudioDeviceController` wrote `destination` until output device selection moved to `AudioContext.setSinkId`). The connection flags that were assigned from five and three scattered sites now have a single writer each.
 - `src/runtime/state/ScopeState.ts` wraps the analyser/scope slice; `AnalyserScopeController` routes `inputScope`, `outputScope`, `plotScope`, and `analysersInited` through it.
 - Both states wrap the *same* underlying record, so constructors are unchanged and the `window.faustEnv` bridge is untouched. Characterization tests `AudioGraphState.test.ts` and `ScopeState.test.ts` cover the accessors.
 - `src/runtime/RuntimeActions.ts` names the run/diagram seam (12.4). `index.ts` is linearized (12.5): the late-bound controller references dropped from three to one. `diagramController` and `midiController` are now plain `const`; only `dspCompileController` stays late-bound, a genuine initialization cycle (its actions are consumed by controllers built earlier, while it transitively needs the FileManager those controllers help build).
@@ -942,7 +943,7 @@ Run these manually after phases touching audio, DSP, export, or cross-window mes
 - compile and run the default DSP;
 - switch ScriptProcessor/AudioWorklet mode where available;
 - test audio input from microphone and sample player;
-- test output toggle and output device selection;
+- test output toggle and output device selection (in Chromium, pick another device and check that the sound moves to it);
 - record audio and download WAV;
 - open DSP UI popup and verify parameter sync both ways;
 - use keyboard MIDI and a real MIDI input when available;

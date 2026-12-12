@@ -10,10 +10,8 @@ describe("AudioOutputController", () => {
                 <option value="-1">Default</option>
                 <option value="speaker">Speaker</option>
             </select>
-            <audio id="output-audio-stream"></audio>
             <button class="btn-dac btn-light"><i class="fa-volume-mute"></i><span>Output is Off</span></button>
         `;
-        ($<HTMLAudioElement & { setSinkId: (sinkId: string) => Promise<void> }>("#output-audio-stream")[0]).setSinkId = vi.fn(async () => undefined);
     };
 
     beforeEach(() => {
@@ -21,24 +19,27 @@ describe("AudioOutputController", () => {
         setupDom();
     });
 
-    it("does not initialize audio when output sink selection is unsupported", async () => {
+    it("does not initialize audio when output device selection is unsupported", async () => {
         const initAudioCtx = vi.fn(async () => ({} as any));
+        const setOutputDevice = vi.fn(async () => undefined);
         new AudioOutputController({
             audioEnv: { dspConnectedToInput: false, dspConnectedToOutput: false, inputEnabled: false, outputEnabled: false } as any,
-            getSupportMediaStreamDestination: () => false,
+            getSupportOutputDeviceSelection: () => false,
             initAudioCtx,
+            setOutputDevice,
             initAnalysersUI: vi.fn(),
-            setRecorderSampleRate: vi.fn()
+            setRecorderSampleRate: vi.fn(),
+            showError: vi.fn()
         }).bind();
 
         $("#select-audio-output").val("speaker").trigger("change");
         await Promise.resolve();
 
         expect(initAudioCtx).not.toHaveBeenCalled();
-        expect(($<HTMLAudioElement & { setSinkId: ReturnType<typeof vi.fn> }>("#output-audio-stream")[0]).setSinkId).not.toHaveBeenCalled();
+        expect(setOutputDevice).not.toHaveBeenCalled();
     });
 
-    it("initializes audio and applies the selected sink id", async () => {
+    const bindSupported = (setOutputDevice: (deviceId: string) => Promise<void>) => {
         const audioEnv = {
             audioCtx: { sampleRate: 48000 },
             dspConnectedToInput: false,
@@ -46,22 +47,45 @@ describe("AudioOutputController", () => {
             inputEnabled: false,
             outputEnabled: false
         };
-        const initAudioCtx = vi.fn(async () => audioEnv as any);
-        const setRecorderSampleRate = vi.fn();
-        new AudioOutputController({
+        const options = {
             audioEnv: audioEnv as any,
-            getSupportMediaStreamDestination: () => true,
-            initAudioCtx,
+            getSupportOutputDeviceSelection: () => true,
+            initAudioCtx: vi.fn(async () => audioEnv as any),
+            setOutputDevice,
             initAnalysersUI: vi.fn(),
-            setRecorderSampleRate
-        }).bind();
+            setRecorderSampleRate: vi.fn(),
+            showError: vi.fn()
+        };
+        new AudioOutputController(options).bind();
+        return options;
+    };
+
+    it("leaves the audio context alone until a device is picked", () => {
+        const options = bindSupported(vi.fn(async () => undefined));
+
+        expect(options.initAudioCtx).not.toHaveBeenCalled();
+        expect(options.setOutputDevice).not.toHaveBeenCalled();
+    });
+
+    it("initializes audio and sends the output to the selected device", async () => {
+        const options = bindSupported(vi.fn(async () => undefined));
 
         $("#select-audio-output").val("speaker").trigger("change");
-        await Promise.resolve();
+        await vi.waitFor(() => expect(options.setOutputDevice).toHaveBeenCalledWith("speaker"));
 
-        expect(initAudioCtx).toHaveBeenCalled();
-        expect(setRecorderSampleRate).toHaveBeenCalledWith(48000);
-        expect(($<HTMLAudioElement & { setSinkId: ReturnType<typeof vi.fn> }>("#output-audio-stream")[0]).setSinkId).toHaveBeenCalledWith("speaker");
+        expect(options.initAudioCtx).toHaveBeenCalled();
+        expect(options.setRecorderSampleRate).toHaveBeenCalledWith(48000);
+        expect(options.showError).not.toHaveBeenCalled();
+    });
+
+    it("reports a device the browser refuses", async () => {
+        const options = bindSupported(vi.fn(async () => {
+            throw new DOMException("Requested device not found", "NotFoundError");
+        }));
+
+        $("#select-audio-output").val("speaker").trigger("change");
+
+        await vi.waitFor(() => expect(options.showError).toHaveBeenCalledWith("Cannot play on this output device: Requested device not found"));
     });
 
     it("disconnects the current DSP from output when DAC is active", async () => {
@@ -76,10 +100,12 @@ describe("AudioOutputController", () => {
         };
         new AudioOutputController({
             audioEnv: audioEnv as any,
-            getSupportMediaStreamDestination: () => false,
+            getSupportOutputDeviceSelection: () => false,
             initAudioCtx: vi.fn(async () => audioEnv as any),
+            setOutputDevice: vi.fn(async () => undefined),
             initAnalysersUI: vi.fn(),
-            setRecorderSampleRate: vi.fn()
+            setRecorderSampleRate: vi.fn(),
+            showError: vi.fn()
         }).bind();
 
         $(".btn-dac").trigger("click");
@@ -108,10 +134,12 @@ describe("AudioOutputController", () => {
         const initAnalysersUI = vi.fn();
         new AudioOutputController({
             audioEnv: audioEnv as any,
-            getSupportMediaStreamDestination: () => false,
+            getSupportOutputDeviceSelection: () => false,
             initAudioCtx,
+            setOutputDevice: vi.fn(async () => undefined),
             initAnalysersUI,
-            setRecorderSampleRate: vi.fn()
+            setRecorderSampleRate: vi.fn(),
+            showError: vi.fn()
         }).bind();
 
         $(".btn-dac").trigger("click");
@@ -141,10 +169,12 @@ describe("AudioOutputController", () => {
         const initAnalysersUI = vi.fn();
         new AudioOutputController({
             audioEnv: audioEnv as any,
-            getSupportMediaStreamDestination: () => false,
+            getSupportOutputDeviceSelection: () => false,
             initAudioCtx,
+            setOutputDevice: vi.fn(async () => undefined),
             initAnalysersUI,
-            setRecorderSampleRate: vi.fn()
+            setRecorderSampleRate: vi.fn(),
+            showError: vi.fn()
         }).bind();
 
         $(".btn-dac").trigger("click");

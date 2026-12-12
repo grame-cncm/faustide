@@ -5,7 +5,7 @@ type AudioFeatureWindow = Window & typeof globalThis & {
 
 export interface AudioFeatureSupport {
     supportAudioWorklet: boolean;
-    supportMediaStreamDestination: boolean;
+    supportOutputDeviceSelection: boolean;
 }
 
 export interface AppRuntimeConfigOptions extends AudioFeatureSupport {
@@ -25,12 +25,11 @@ export const DEFAULT_FAUST_SERVICE_URL = "https://faustservice.inria.fr";
  */
 export function detectAudioFeatureSupport(browserWindow: AudioFeatureWindow = window as AudioFeatureWindow): AudioFeatureSupport {
     const audioContext = browserWindow.AudioContext || browserWindow.webkitAudioContext;
-    const audioElementPrototype = browserWindow.HTMLAudioElement?.prototype;
 
     return {
         supportAudioWorklet: !!browserWindow.AudioWorklet,
-        supportMediaStreamDestination: !!audioContext?.prototype.createMediaStreamDestination
-            && !!audioElementPrototype?.setSinkId
+        // AudioContext.setSinkId (Chromium 110+) picks the output device.
+        supportOutputDeviceSelection: !!audioContext && "setSinkId" in audioContext.prototype
     };
 }
 
@@ -43,13 +42,13 @@ export function detectAudioFeatureSupport(browserWindow: AudioFeatureWindow = wi
  */
 export class AppRuntimeConfig {
     readonly supportAudioWorklet: boolean;
-    private supportMediaStreamDestination: boolean;
+    private supportOutputDeviceSelection: boolean;
     private server: string;
 
     constructor(options: AppRuntimeConfigOptions) {
         this.server = options.server;
         this.supportAudioWorklet = options.supportAudioWorklet;
-        this.supportMediaStreamDestination = options.supportMediaStreamDestination;
+        this.supportOutputDeviceSelection = options.supportOutputDeviceSelection;
     }
 
     /**
@@ -67,16 +66,17 @@ export class AppRuntimeConfig {
     }
 
     /**
-     * Returns whether the browser currently supports MediaStream audio output routing.
+     * Returns whether the output device can currently be chosen.
      */
-    getSupportMediaStreamDestination(): boolean {
-        return this.supportMediaStreamDestination;
+    getSupportOutputDeviceSelection(): boolean {
+        return this.supportOutputDeviceSelection;
     }
 
     /**
-     * Stores the effective MediaStream output support after device enumeration probes.
+     * Stores the effective output device support after device enumeration
+     * probes (no selectable output device turns it off).
      */
-    setSupportMediaStreamDestination(supported: boolean) {
-        this.supportMediaStreamDestination = supported;
+    setSupportOutputDeviceSelection(supported: boolean) {
+        this.supportOutputDeviceSelection = supported;
     }
 }

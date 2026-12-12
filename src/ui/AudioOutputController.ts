@@ -3,10 +3,12 @@ import type { FaustEditorAudioEnv } from "../runtime/types";
 
 type AudioOutputControllerOptions = {
     audioEnv: FaustEditorAudioEnv;
-    getSupportMediaStreamDestination: () => boolean;
+    getSupportOutputDeviceSelection: () => boolean;
     initAudioCtx: () => Promise<FaustEditorAudioEnv>;
+    setOutputDevice: (deviceId: string) => Promise<void>;
     initAnalysersUI: () => void;
     setRecorderSampleRate: (sampleRate: number) => void;
+    showError: (message: string) => void;
 };
 
 /**
@@ -19,39 +21,48 @@ type AudioOutputControllerOptions = {
 export class AudioOutputController {
     private readonly audioEnv: FaustEditorAudioEnv;
     private readonly audioState: AudioGraphState;
-    private readonly getSupportMediaStreamDestination: () => boolean;
+    private readonly getSupportOutputDeviceSelection: () => boolean;
     private readonly initAudioCtx: () => Promise<FaustEditorAudioEnv>;
+    private readonly setOutputDevice: (deviceId: string) => Promise<void>;
     private readonly initAnalysersUI: () => void;
     private readonly setRecorderSampleRate: (sampleRate: number) => void;
+    private readonly showError: (message: string) => void;
 
     constructor(options: AudioOutputControllerOptions) {
         this.audioEnv = options.audioEnv;
         this.audioState = new AudioGraphState(options.audioEnv);
-        this.getSupportMediaStreamDestination = options.getSupportMediaStreamDestination;
+        this.getSupportOutputDeviceSelection = options.getSupportOutputDeviceSelection;
         this.initAudioCtx = options.initAudioCtx;
+        this.setOutputDevice = options.setOutputDevice;
         this.initAnalysersUI = options.initAnalysersUI;
         this.setRecorderSampleRate = options.setRecorderSampleRate;
+        this.showError = options.showError;
     }
 
     /**
-     * Binds output device selection and DAC toggle controls.
+     * Binds output device selection and DAC toggle controls. The selector
+     * starts on the default device, which the audio context already uses, so
+     * nothing is applied until the user picks another one.
      */
     bind() {
         $<HTMLSelectElement>("#select-audio-output")
-            .on("change", e => this.selectOutputDevice(e.currentTarget.value))
-            .change();
+            .on("change", e => this.selectOutputDevice(e.currentTarget.value));
         $(".btn-dac").on("click", () => this.toggleDac());
     }
 
     /**
-     * Applies the selected output sink when the browser supports setSinkId.
+     * Sends the output to the selected device when the browser supports
+     * `AudioContext.setSinkId`, reporting a device the browser refuses.
      */
     private async selectOutputDevice(id: string) {
-        if (!this.getSupportMediaStreamDestination()) return;
+        if (!this.getSupportOutputDeviceSelection()) return;
         await this.initAudioCtx();
         this.setRecorderSampleRate(this.audioEnv.audioCtx.sampleRate);
-        const audio = $<HTMLAudioElement & { setSinkId: (sinkId: string) => Promise<void> }>("#output-audio-stream")[0];
-        audio.setSinkId(id);
+        try {
+            await this.setOutputDevice(id);
+        } catch (e) {
+            this.showError(`Cannot play on this output device: ${(e as Error).message}`);
+        }
     }
 
     /**

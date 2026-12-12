@@ -11,6 +11,11 @@ type UnlockTarget = {
     remove: (handler: () => any) => void;
 };
 
+/** `AudioContext.setSinkId` (Chromium 110+), not yet in TypeScript's DOM typings. */
+type SinkSelectableAudioContext = AudioContext & {
+    setSinkId: (sinkId: string) => Promise<void>;
+};
+
 /**
  * Dependencies needed to build the shared Web Audio graph.
  *
@@ -63,6 +68,20 @@ export class AudioEngine {
         this.ensureInputGraph();
         this.ensureDestination();
         return this.env;
+    }
+
+    /**
+     * Sends the output to another audio device, then opens all of its channels
+     * as `ensureDestination` does for the first one. Only the context's sink
+     * changes: the graph, and everything connected to the destination, stay.
+     *
+     * @param deviceId an `audiooutput` device id from `enumerateDevices`
+     * @returns a promise that rejects when the browser refuses the device
+     */
+    async setOutputDevice(deviceId: string) {
+        await (this.env.audioCtx as SinkSelectableAudioContext).setSinkId(deviceId);
+        const destination = this.env.destination as AudioDestinationNode;
+        destination.channelCount = destination.maxChannelCount;
     }
 
     /**
