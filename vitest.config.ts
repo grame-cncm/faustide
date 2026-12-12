@@ -23,10 +23,10 @@ export default defineConfig({
             // The whole src tree stays counted. Raise these whenever coverage
             // improves.
             thresholds: {
-                statements: 81.4,
-                branches: 69.4,
-                functions: 79.9,
-                lines: 84.1
+                statements: 82.7,
+                branches: 70.4,
+                functions: 80.7,
+                lines: 85.4
             }
         }
     }

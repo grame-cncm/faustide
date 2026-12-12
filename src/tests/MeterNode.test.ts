@@ -163,14 +163,52 @@ describe("GainUI", () => {
         expect(makeGainUI({ faderMax: 0, value: 6 }).ui.value).toBe(0);
     });
 
-    it("reports each new value to onChange", () => {
+    it("reports a click or drag to onChange once, when it ends", () => {
         const { ui } = makeGainUI({ faderMax: 0 });
+        ui.interactionRect = [0, 0, 100, 40];
+        ui.onChange = vi.fn();
+        const pointer = (x: number) => ({ x, y: 20, originalEvent: {} as MouseEvent });
+        const drag = (x: number) => ({ ...pointer(x), prevValue: -30, fromX: 50, fromY: 20, movementX: 10, movementY: 0 });
+
+        ui.handlePointerDown(pointer(50));
+        ui.handlePointerDrag(drag(60));
+        ui.handlePointerDrag(drag(70));
+        expect(ui.onChange).not.toHaveBeenCalled();
+        ui.handlePointerUp(pointer(70));
+        expect(ui.value).toBeCloseTo(-14, 5);
+        expect(ui.onChange).toHaveBeenCalledTimes(1);
+        expect(ui.onChange).toHaveBeenLastCalledWith(ui.value);
+
+        // A click that leaves the value as it was, or a value assigned from code, is not reported.
+        ui.handlePointerDown(pointer(70));
+        ui.handlePointerUp(pointer(70));
+        ui.value = -6;
+        expect(ui.onChange).toHaveBeenCalledTimes(1);
+    });
+
+    it("reports a double-click reset to onChange", () => {
+        const { ui } = makeGainUI({ value: -20 });
         ui.onChange = vi.fn();
 
-        ui.value = -6;
-        expect(ui.onChange).toHaveBeenLastCalledWith(-6);
-        ui.value = 3;
-        expect(ui.onChange).toHaveBeenLastCalledWith(0);
+        ui.canvas.dispatchEvent(new MouseEvent("dblclick"));
+        expect(ui.value).toBe(0);
+        expect(ui.onChange).toHaveBeenCalledWith(0);
+    });
+
+    it("shades the part of the fader track above faderMax", () => {
+        const paintedRects = (state?: ConstructorParameters<typeof GainUI>[3]) => {
+            const { ui } = makeGainUI(state);
+            ui.canvas.getBoundingClientRect = () => ({ width: 120 } as DOMRect);
+            ui.ctx.createLinearGradient = vi.fn(() => ({ addColorStop: vi.fn() }) as unknown as CanvasGradient);
+            ui.$frame = ui.frameReduce - 1; // the next frame paints
+            ui.raf();
+            return (ui.ctx.fillRect as ReturnType<typeof vi.fn>).mock.calls;
+        };
+
+        // 0 dB is at 70/80 of the -70..+10 dB scale, x = 105 on a 120 px fader;
+        // the shade covers the fader row (y 8 to 16 with one meter bar).
+        expect(paintedRects({ faderMax: 0 })).toContainEqual([105, 8, 15, 8]);
+        expect(paintedRects().filter(rect => rect[0] === 105)).toEqual([]);
     });
 
     it("sets the value when a pointer lands inside the fader", () => {

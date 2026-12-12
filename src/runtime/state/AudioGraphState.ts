@@ -1,4 +1,5 @@
 import type { FaustAudioWorkletNode, FaustScriptProcessorNode } from "@grame/faustwasm";
+import type { GainUI } from "../../MeterNode";
 import type { FaustEditorAudioEnv } from "../types";
 
 type DspNode = FaustScriptProcessorNode<any> | FaustAudioWorkletNode<any>;
@@ -100,6 +101,11 @@ export class AudioGraphState {
 
     setDestination(destination: MediaStreamAudioDestinationNode | AudioDestinationNode): void {
         this.env.destination = destination;
+    }
+
+    /** Records the fader the UI attached to the output volume stage. */
+    setOutputGainUI(gainUI: GainUI): void {
+        this.env.gainUIOutput = gainUI;
     }
 
     /**

@@ -46,17 +46,20 @@ describe("AudioGraphState", () => {
         expect(env.dspConnectedToOutput).toBe(false);
     });
 
-    it("funnels enable, input, splitter, and destination writes", () => {
+    it("funnels enable, input, splitter, destination, and output fader writes", () => {
         const env = makeEnv();
         const state = new AudioGraphState(env);
         const splitter = { id: "splitter" } as any;
         const destination = { id: "destination" } as any;
+        const gainUI = { id: "fader" } as any;
 
         state.setInputEnabled(true);
         state.setOutputEnabled(true);
         state.setCurrentInput("-1");
         state.setSplitterOutput(splitter);
         state.setDestination(destination);
+        state.setOutputGainUI(gainUI);
+        expect(env.gainUIOutput).toBe(gainUI);
 
         expect(env.inputEnabled).toBe(true);
         expect(env.outputEnabled).toBe(true);

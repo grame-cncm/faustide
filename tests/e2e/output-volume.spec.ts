@@ -21,6 +21,9 @@ const analyserRms = (page: Page) => page.evaluate(() => {
 
 const outputGain = (page: Page) => page.evaluate(() => window.faustEnv.audioEnv.gainOutput.gain.value);
 
+// Output volume saved in the compile options.
+const savedVolume = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem("faust_editor_params")).outputVolume);
+
 test.describe("Output volume", () => {
     test("the DSP reaches the destination through the output gain at unity by default", async ({ page }) => {
         await openApp(page);
@@ -103,20 +106,73 @@ test.describe("Output volume", () => {
         expect(samples[samples.length - 1]).toBeCloseTo(0.01, 3);
     });
 
-    test("the volume is saved with the compile options and restored after a reload", async ({ page }) => {
+    test("the volume is saved with the compile options, across a reload and an IDE update", async ({ page }) => {
         await openApp(page);
         await setEditorCode(page, SINE_DSP);
         await runDsp(page);
-        await page.evaluate(() => { window.faustEnv.audioEnv.gainUIOutput.value = -20; });
-        expect(await page.evaluate(() => JSON.parse(localStorage.getItem("faust_editor_params")).outputVolume)).toBe(-20);
+        const canvas = page.locator("#output-gain canvas");
+        const box = await canvas.boundingBox();
+        await canvas.click({ position: { x: box.width * 0.75, y: 2 } });
+        const faderDb = await page.evaluate(() => window.faustEnv.audioEnv.gainUIOutput.value);
+        expect(faderDb).toBeCloseTo(-10, 0);
+        expect(await savedVolume(page)).toBe(faderDb);
 
-        await page.reload();
-        await page.waitForFunction(() => Boolean(window.faustEnv && window.faustEnv.uiEnv && window.faustEnv.uiEnv.fileManager));
+        const reloadAndRun = async () => {
+            await page.reload();
+            await page.waitForFunction(() => Boolean(window.faustEnv && window.faustEnv.uiEnv && window.faustEnv.uiEnv.fileManager));
+            await setEditorCode(page, SINE_DSP);
+            await runDsp(page);
+        };
+        await reloadAndRun();
+        expect(await page.evaluate(() => window.faustEnv.audioEnv.gainUIOutput.value)).toBe(faderDb);
+        expect(await outputGain(page)).toBeCloseTo(10 ** (faderDb / 20), 5);
+        await expect.poll(() => outputMeterDb(page), { timeout: 15000 }).toBeCloseTo(SINE_DB + faderDb, 0);
+
+        // Options saved by another IDE version are dropped, but not the volume.
+        await page.evaluate(() => localStorage.setItem("faust_editor_version", "0.0.0"));
+        await reloadAndRun();
+        expect(await page.evaluate(() => window.faustEnv.audioEnv.gainUIOutput.value)).toBe(faderDb);
+    });
+
+    test("dragging the fader saves the volume once, when it is released", async ({ page }) => {
+        await openApp(page);
         await setEditorCode(page, SINE_DSP);
         await runDsp(page);
-        expect(await page.evaluate(() => window.faustEnv.audioEnv.gainUIOutput.value)).toBe(-20);
-        expect(await outputGain(page)).toBeCloseTo(0.1, 5);
-        await expect.poll(() => outputMeterDb(page), { timeout: 15000 }).toBeCloseTo(SINE_DB - 20, 0);
+        await page.evaluate(() => {
+            const counter = window as unknown as { paramWrites: number };
+            const setItem = Storage.prototype.setItem;
+            counter.paramWrites = 0;
+            Storage.prototype.setItem = function (key: string, value: string) {
+                if (key === "faust_editor_params") counter.paramWrites++;
+                return setItem.call(this, key, value);
+            };
+        });
+        const box = await page.locator("#output-gain canvas").boundingBox();
+
+        await page.mouse.move(box.x + box.width * 0.25, box.y + 2);
+        await page.mouse.down();
+        await page.mouse.move(box.x + box.width * 0.75, box.y + 2, { steps: 20 });
+        await page.mouse.up();
+
+        const faderDb = await page.evaluate(() => window.faustEnv.audioEnv.gainUIOutput.value);
+        expect(faderDb).toBeCloseTo(-10, 0);
+        expect(await page.evaluate(() => (window as unknown as { paramWrites: number }).paramWrites)).toBe(1);
+        expect(await savedVolume(page)).toBe(faderDb);
+    });
+
+    test("the fader track above 0 dB is shaded", async ({ page }) => {
+        await openApp(page);
+        await setEditorCode(page, SINE_DSP);
+        await runDsp(page);
+        // Alpha of a pixel in the fader row, which is centered two bar widths (16 px) above the bottom.
+        const faderRowAlpha = (xRatio: number) => page.evaluate((ratio) => {
+            const canvas = document.querySelector<HTMLCanvasElement>("#output-gain canvas");
+            return canvas.getContext("2d").getImageData(Math.round(canvas.width * ratio), canvas.height - 16, 1, 1).data[3];
+        }, xRatio);
+
+        // 0 dB is at 7/8 of the -70..+10 dB scale: only the track to its right is shaded.
+        await expect.poll(() => faderRowAlpha(0.97)).toBeGreaterThan(0);
+        expect(await faderRowAlpha(0.6)).toBe(0);
     });
 
     test("the volume survives a recompile and the DAC toggle", async ({ page }) => {
