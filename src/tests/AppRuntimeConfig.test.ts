@@ -6,54 +6,48 @@ import {
 } from "../runtime/AppRuntimeConfig";
 
 describe("AppRuntimeConfig", () => {
-    it("keeps mutable server and media stream support values", () => {
+    it("keeps mutable server and output device support values", () => {
         const config = new AppRuntimeConfig({
             server: DEFAULT_FAUST_SERVICE_URL,
             supportAudioWorklet: true,
-            supportMediaStreamDestination: true
+            supportOutputDeviceSelection: true
         });
 
         expect(config.supportAudioWorklet).toBe(true);
         expect(config.getServer()).toBe(DEFAULT_FAUST_SERVICE_URL);
-        expect(config.getSupportMediaStreamDestination()).toBe(true);
+        expect(config.getSupportOutputDeviceSelection()).toBe(true);
 
         config.setServer("https://example.test/faust");
-        config.setSupportMediaStreamDestination(false);
+        config.setSupportOutputDeviceSelection(false);
 
         expect(config.getServer()).toBe("https://example.test/faust");
-        expect(config.getSupportMediaStreamDestination()).toBe(false);
+        expect(config.getSupportOutputDeviceSelection()).toBe(false);
     });
 
-    it("detects audio worklet and routed output support from a browser window", () => {
+    it("detects audio worklet and output device selection support from a browser window", () => {
         class MockAudioContext {
-            createMediaStreamDestination() {
-                return {};
+            setSinkId() {
+                return Promise.resolve();
             }
         }
-        class MockAudioElement {}
-        Object.assign(MockAudioElement.prototype, { setSinkId: () => undefined });
         const browserWindow = {
             AudioContext: MockAudioContext,
-            HTMLAudioElement: MockAudioElement,
             AudioWorklet: function AudioWorklet() {}
         };
 
         expect(detectAudioFeatureSupport(browserWindow as any)).toEqual({
             supportAudioWorklet: true,
-            supportMediaStreamDestination: true
+            supportOutputDeviceSelection: true
         });
     });
 
-    it("reports missing media stream destination support when either browser API is absent", () => {
+    it("reports no output device selection without AudioContext.setSinkId", () => {
         class MockAudioContext {}
-        class MockAudioElement {}
 
-        expect(detectAudioFeatureSupport({
-            AudioContext: MockAudioContext,
-            HTMLAudioElement: MockAudioElement
-        } as any)).toEqual({
+        expect(detectAudioFeatureSupport({ AudioContext: MockAudioContext } as any)).toEqual({
             supportAudioWorklet: false,
-            supportMediaStreamDestination: false
+            supportOutputDeviceSelection: false
         });
+        expect(detectAudioFeatureSupport({} as any).supportOutputDeviceSelection).toBe(false);
     });
 });

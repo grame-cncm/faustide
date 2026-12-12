@@ -1,33 +1,24 @@
-import { AudioGraphState } from "../runtime/state/AudioGraphState";
-import type { FaustEditorAudioEnv } from "../runtime/types";
-
 type AudioDeviceControllerOptions = {
-    audioEnv: FaustEditorAudioEnv;
     mediaDevices?: MediaDevices;
-    getSupportMediaStreamDestination: () => boolean;
-    setSupportMediaStreamDestination: (supported: boolean) => void;
+    getSupportOutputDeviceSelection: () => boolean;
+    setSupportOutputDeviceSelection: (supported: boolean) => void;
 };
 
 /**
  * Owns audio device discovery and select-option synchronization.
  *
  * Browser permission prompts and devicechange events are kept here so the
- * composition root only provides the audio environment and the current output
- * routing capability flag.
+ * composition root only provides the output device selection capability flag.
  */
 export class AudioDeviceController {
-    private readonly audioEnv: FaustEditorAudioEnv;
-    private readonly audioState: AudioGraphState;
     private readonly mediaDevices?: MediaDevices;
-    private readonly getSupportMediaStreamDestination: () => boolean;
-    private readonly setSupportMediaStreamDestination: (supported: boolean) => void;
+    private readonly getSupportOutputDeviceSelection: () => boolean;
+    private readonly setSupportOutputDeviceSelection: (supported: boolean) => void;
 
     constructor(options: AudioDeviceControllerOptions) {
-        this.audioEnv = options.audioEnv;
-        this.audioState = new AudioGraphState(options.audioEnv);
         this.mediaDevices = options.mediaDevices;
-        this.getSupportMediaStreamDestination = options.getSupportMediaStreamDestination;
-        this.setSupportMediaStreamDestination = options.setSupportMediaStreamDestination;
+        this.getSupportOutputDeviceSelection = options.getSupportOutputDeviceSelection;
+        this.setSupportOutputDeviceSelection = options.setSupportOutputDeviceSelection;
     }
 
     /**
@@ -46,13 +37,13 @@ export class AudioDeviceController {
         $("#input-ui-default").hide();
         const $selectInput = $("#select-audio-input").prop("disabled", false);
         let $selectOutput: JQuery<HTMLElement>;
-        if (this.getSupportMediaStreamDestination()) {
-            if (devices.find(device => device.kind === "audiooutput")) {
+        if (this.getSupportOutputDeviceSelection()) {
+            // Without microphone permission, browsers list devices without ids.
+            if (devices.find(device => device.kind === "audiooutput" && device.deviceId)) {
                 $("#output-ui-default").hide();
                 $selectOutput = $("#select-audio-output").prop("disabled", false);
             } else {
-                if (this.audioEnv.audioCtx && this.audioEnv.destination) this.audioState.setDestination(this.audioEnv.audioCtx.destination);
-                this.setSupportMediaStreamDestination(false);
+                this.setSupportOutputDeviceSelection(false);
             }
         }
         this.mediaDevices.ondevicechange = () => this.handleMediaDeviceChange();
@@ -104,7 +95,7 @@ export class AudioDeviceController {
                 if ($selectInput.children("option").filter((_, el) => (el as HTMLOptionElement).value === device.deviceId).length) return;
                 $selectInput.append(new Option(device.label || device.deviceId, device.deviceId));
             }
-            if (this.getSupportMediaStreamDestination() && device.kind === "audiooutput") {
+            if (this.getSupportOutputDeviceSelection() && device.kind === "audiooutput") {
                 if ($selectOutput.children("option").filter((_, el) => (el as HTMLOptionElement).value === device.deviceId).length) return;
                 $selectOutput.append(new Option(device.label || device.deviceId, device.deviceId));
             }

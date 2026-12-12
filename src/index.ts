@@ -572,16 +572,17 @@ $(async () => {
     }).bind();
     new AudioOutputController({
         audioEnv,
-        getSupportMediaStreamDestination: () => runtimeConfig.getSupportMediaStreamDestination(),
+        getSupportOutputDeviceSelection: () => runtimeConfig.getSupportOutputDeviceSelection(),
         initAudioCtx: () => initializeAudioContext(),
+        setOutputDevice: deviceId => audioEngine.setOutputDevice(deviceId),
         initAnalysersUI: () => analyserScopeController.initialize(),
-        setRecorderSampleRate: (sampleRate) => { faustEnv.recorder.sampleRate = sampleRate; }
+        setRecorderSampleRate: (sampleRate) => { faustEnv.recorder.sampleRate = sampleRate; },
+        showError: error => alertController.show(error)
     }).bind();
     await new AudioDeviceController({
-        audioEnv,
         mediaDevices: navigator.mediaDevices,
-        getSupportMediaStreamDestination: () => runtimeConfig.getSupportMediaStreamDestination(),
-        setSupportMediaStreamDestination: supported => runtimeConfig.setSupportMediaStreamDestination(supported)
+        getSupportOutputDeviceSelection: () => runtimeConfig.getSupportOutputDeviceSelection(),
+        setSupportOutputDeviceSelection: supported => runtimeConfig.setSupportOutputDeviceSelection(supported)
     }).bind();
     faustUiController.refreshDspUI();
     dspControlsController.bind();

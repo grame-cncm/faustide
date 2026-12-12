@@ -31,10 +31,9 @@ describe("AudioDeviceController", () => {
     it("does nothing when mediaDevices is unavailable", async () => {
         const setSupport = vi.fn();
         await new AudioDeviceController({
-            audioEnv: { dspConnectedToInput: false, dspConnectedToOutput: false, inputEnabled: false, outputEnabled: false } as any,
             mediaDevices: undefined,
-            getSupportMediaStreamDestination: () => true,
-            setSupportMediaStreamDestination: setSupport
+            getSupportOutputDeviceSelection: () => true,
+            setSupportOutputDeviceSelection: setSupport
         }).bind();
 
         expect($("#select-audio-input").prop("disabled")).toBe(true);
@@ -51,10 +50,9 @@ describe("AudioDeviceController", () => {
             ondevicechange: null
         };
         await new AudioDeviceController({
-            audioEnv: { dspConnectedToInput: false, dspConnectedToOutput: false, inputEnabled: false, outputEnabled: false } as any,
             mediaDevices: mediaDevices as any,
-            getSupportMediaStreamDestination: () => true,
-            setSupportMediaStreamDestination: vi.fn()
+            getSupportOutputDeviceSelection: () => true,
+            setSupportOutputDeviceSelection: vi.fn()
         }).bind();
 
         expect(mediaDevices.getUserMedia).toHaveBeenCalledWith({ audio: true });
@@ -67,31 +65,24 @@ describe("AudioDeviceController", () => {
         expect(mediaDevices.ondevicechange).toEqual(expect.any(Function));
     });
 
-    it("falls back to the AudioContext destination when no output device exists", async () => {
-        const audioCtxDestination = {};
-        const audioEnv = {
-            audioCtx: { destination: audioCtxDestination },
-            destination: {},
-            dspConnectedToInput: false,
-            dspConnectedToOutput: false,
-            inputEnabled: false,
-            outputEnabled: false
-        };
+    it("turns output selection off when no output device has an id", async () => {
         const setSupport = vi.fn();
         await new AudioDeviceController({
-            audioEnv: audioEnv as any,
             mediaDevices: {
-                getUserMedia: vi.fn(async () => ({})),
-                enumerateDevices: vi.fn(async () => [device("mic", "audioinput")]),
+                getUserMedia: vi.fn(async () => {
+                    throw new DOMException("denied", "NotAllowedError");
+                }),
+                // Without microphone permission, devices are listed without ids.
+                enumerateDevices: vi.fn(async () => [device("mic", "audioinput"), device("", "audiooutput")]),
                 ondevicechange: null
             } as any,
-            getSupportMediaStreamDestination: () => true,
-            setSupportMediaStreamDestination: setSupport
+            getSupportOutputDeviceSelection: () => true,
+            setSupportOutputDeviceSelection: setSupport
         }).bind();
 
-        expect(audioEnv.destination).toBe(audioCtxDestination);
         expect(setSupport).toHaveBeenCalledWith(false);
         expect($("#select-audio-output").prop("disabled")).toBe(true);
+        expect($("#output-ui-default").css("display")).not.toBe("none");
     });
 
     it("refreshes options on device changes", async () => {
@@ -108,10 +99,9 @@ describe("AudioDeviceController", () => {
             ondevicechange: null as (() => Promise<void>) | null
         };
         await new AudioDeviceController({
-            audioEnv: { dspConnectedToInput: false, dspConnectedToOutput: false, inputEnabled: false, outputEnabled: false } as any,
             mediaDevices: mediaDevices as any,
-            getSupportMediaStreamDestination: () => true,
-            setSupportMediaStreamDestination: vi.fn()
+            getSupportOutputDeviceSelection: () => true,
+            setSupportOutputDeviceSelection: vi.fn()
         }).bind();
 
         await mediaDevices.ondevicechange();

@@ -88,6 +88,33 @@ describe("AudioEngine", () => {
         expect(onStateChange).toHaveBeenCalledWith("running");
     });
 
+    it("sends the output to another device and opens all of its channels", async () => {
+        const { AudioEngine } = await import("../runtime/AudioEngine");
+        const env: Record<string, unknown> = {
+            dspConnectedToInput: false,
+            dspConnectedToOutput: false,
+            inputEnabled: false,
+            outputEnabled: false
+        };
+        const context = new AudioContextMock();
+        const setSinkId = vi.fn(async () => {
+            context.destination.maxChannelCount = 8;
+        });
+        Object.assign(context, { setSinkId });
+        (window as any).AudioContext = vi.fn(function AudioContext() {
+            return context;
+        });
+        (window as any).webkitAudioContext = undefined;
+        const engine = new AudioEngine({ env: env as any, gainContainer: document.createElement("div") });
+
+        await engine.initialize();
+        await engine.setOutputDevice("usb-interface");
+
+        expect(setSinkId).toHaveBeenCalledWith("usb-interface");
+        expect(env.destination).toBe(context.destination);
+        expect(context.destination.channelCount).toBe(8);
+    });
+
     it("caches media element and device input sources", async () => {
         const { AudioEngine } = await import("../runtime/AudioEngine");
         const env = {
