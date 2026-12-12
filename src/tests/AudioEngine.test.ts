@@ -22,6 +22,7 @@ class AudioNodeMock {
     channelCount = 0;
     maxChannelCount = 2;
     channelInterpretation = "speakers";
+    gain = { value: 1 };
     connect = vi.fn(() => this);
     disconnect = vi.fn();
 }
@@ -79,7 +80,8 @@ describe("AudioEngine", () => {
 
         expect(AudioContextConstructor).toHaveBeenCalledTimes(1);
         expect(context.resume).toHaveBeenCalledTimes(1);
-        expect(createMeterNode).toHaveBeenCalledTimes(1);
+        // One meter for the input fader, one for the output volume stage.
+        expect(createMeterNode).toHaveBeenCalledTimes(2);
         expect(gainUiInstances).toHaveLength(1);
         expect(env.outputEnabled).toBe(true);
         expect(env.destination).toBe(context.destination);
@@ -123,5 +125,46 @@ describe("AudioEngine", () => {
         expect(getUserMedia).toHaveBeenCalledTimes(1);
         expect(getUserMedia).toHaveBeenCalledWith({ audio: { deviceId: "device-a", echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
         expect(context.createMediaStreamSource).toHaveBeenCalledWith(stream);
+    });
+
+    it("builds the output volume stage once, in front of the destination", async () => {
+        const { AudioEngine } = await import("../runtime/AudioEngine");
+        const env: any = {
+            dspConnectedToInput: false,
+            dspConnectedToOutput: false,
+            inputEnabled: false,
+            outputEnabled: false
+        };
+        const context = new AudioContextMock();
+        (window as any).AudioContext = vi.fn(function AudioContext() {
+            return context;
+        });
+        (window as any).webkitAudioContext = undefined;
+        const onOutputStageReady = vi.fn();
+
+        const engine = new AudioEngine({
+            env,
+            gainContainer: document.createElement("div"),
+            onOutputStageReady
+        });
+
+        await engine.initialize();
+        const { gainOutput, meterOutput } = env;
+        expect(gainOutput.connect).toHaveBeenCalledWith(context.destination);
+        expect(gainOutput.connect).toHaveBeenCalledWith(meterOutput, 0, 0);
+        // The meter is pulled through a muted gain so it never adds to the output.
+        const meterSink = (meterOutput.connect as any).mock.calls[0][0];
+        expect(meterSink.gain.value).toBe(0);
+        expect(meterSink.connect).toHaveBeenCalledWith(context.destination);
+        // The output fader belongs to the UI, told once the stage exists.
+        expect(onOutputStageReady).toHaveBeenCalledTimes(1);
+        expect(gainUiInstances).toHaveLength(1);
+
+        // A later initialization (e.g. an input device change) keeps the stage,
+        // and with it the listening level.
+        await engine.initialize();
+        expect(env.gainOutput).toBe(gainOutput);
+        expect(onOutputStageReady).toHaveBeenCalledTimes(1);
+        expect(createMeterNode).toHaveBeenCalledTimes(2);
     });
 });

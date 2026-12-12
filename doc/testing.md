@@ -62,6 +62,8 @@ Helpers in `src/tests/helpers/` provide reusable doubles:
 | `animationFrame.ts` | Manual `requestAnimationFrame` tick control |
 | `scopeDom.ts` | Pre-mounted DOM containers for scope tests |
 
+Do not leave a real timer or animation frame pending when a test ends: whether it fires before the test file finishes depends on timing, so the code it runs is counted in some coverage runs and not in others. The recorder time display in `DspCompileController.test.ts` once made the totals vary by about 0.2 points this way. Drive frames with `animationFrame.ts` (or timers with `vi.useFakeTimers()`) and run them inside the test.
+
 `src/tests/stubs/monaco-editor.ts` replaces the browser-only Monaco package with an empty stub so modules that import it statically remain unit-testable.
 
 ---
@@ -75,6 +77,7 @@ These tests run the compiled app in a real Chromium browser. They are the **only
 | `app-smoke.spec.ts` | App boots, Monaco loads, FileManager initialises |
 | `dsp.spec.ts` | Faust compilation → active DSP node in the audio graph |
 | `audio-graph.spec.ts` | Audio routing (input/output connections) |
+| `output-volume.spec.ts` | Output volume fader: measured output level follows the gain (meter after the gain stage) while the analyser keeps the DSP level; click/double-click on the fader; the fader stops at 0 dB and the track above it is shaded (canvas pixels); a change glides (gain sampled while it moves); a drag saves once, on release (counted `localStorage` writes); volume kept across recompile and DAC toggle, and saved in `faust_editor_params` across a reload and an IDE version change |
 | `diagram.spec.ts` | Faust SVG diagram generation, including the process/effect selector |
 | `examples.spec.ts` | Loading and running bundled examples |
 | `export.spec.ts` | Export to the Faust Service platform |
@@ -115,4 +118,4 @@ operating-system prompt. Real microphone and speaker checks remain manual.
 
 Files at 0% or low coverage require the E2E level to be exercised — `index.ts`, `FaustEditorFactory.ts`, `BootstrapLoaders.ts` — they are out of reach for jsdom by design, as they depend on a real browser environment (AudioWorklet, full DOM lifecycle, network asset loading).
 
-Coverage thresholds are configured in `vitest.config.ts` as anti-regression floors (currently statements ≥ 80.4%, branches ≥ 67.8%, functions ≥ 78.5%, lines ≥ 83.3%). They sit just below the current measured values so the suite cannot silently backslide; raise them whenever coverage improves.
+Coverage thresholds are configured in `vitest.config.ts` as anti-regression floors (currently statements ≥ 82.7%, branches ≥ 70.4%, functions ≥ 80.7%, lines ≥ 85.4%). They sit just below the current measured values so the suite cannot silently backslide; raise them whenever coverage improves.

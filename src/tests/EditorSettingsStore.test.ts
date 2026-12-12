@@ -36,6 +36,19 @@ describe("EditorSettingsStore", () => {
         expect(store.loadCompileOptions()).toEqual({ voices: 8 });
     });
 
+    it("keeps only the output volume from options saved by another version", () => {
+        const storage = new MemoryStorage();
+        const store = new EditorSettingsStore("1.0.0", storage);
+        storage.setItem(EDITOR_VERSION_KEY, "0.9.0");
+
+        storage.setItem(EDITOR_PARAMS_KEY, JSON.stringify({ voices: 8, outputVolume: -18 }));
+        expect(store.loadCompileOptions()).toEqual({ outputVolume: -18 });
+        storage.setItem(EDITOR_PARAMS_KEY, JSON.stringify({ voices: 8, outputVolume: "loud" }));
+        expect(store.loadCompileOptions()).toEqual({});
+        storage.setItem(EDITOR_PARAMS_KEY, "null");
+        expect(store.loadCompileOptions()).toEqual({});
+    });
+
     it("returns empty compile options and DSP params for invalid JSON", () => {
         const storage = new MemoryStorage();
         const store = new EditorSettingsStore("1.0.0", storage);

@@ -65,6 +65,8 @@ declare interface GainUIProps {
     levels: number[];
     min: number;
     max: number;
+    /** Highest value the fader can reach, when it must stop below the top of the meter scale. */
+    faderMax?: number;
     step: number;
     barwidth?: number;
     barbgcolor?: string;
@@ -75,10 +77,18 @@ declare interface GainUIProps {
     textcolor?: string;
     tribordercolor?: string;
     tricolor?: string;
+    /** Shade of the fader track above `faderMax`, which the fader cannot reach. */
+    limitcolor?: string;
 }
+/** Time constant (s) of the gain glide: a change is 99% done after about 50 ms. */
+const GAIN_GLIDE_TIME_CONSTANT = 0.01;
+/** Linear gain of a fader value in dB; -70 dB and below is silence. */
+const dbToGain = (db: number) => (db <= -70 ? 0 : 10 ** (db / 20));
 /**
  * A Live-like meter UI with a gain controller.
- * Range from -70dB to +10dB, linear in dB unit.
+ * Range from -70dB to +10dB, linear in dB unit. The fader can be stopped lower
+ * with `faderMax` while the meter keeps the full scale; the part of the track
+ * it cannot reach is shaded.
  * Needs a MeterNode described above
  * and a WebAudio GainNode to get the gain controller functional.
  *
@@ -100,7 +110,15 @@ export class GainUI {
     paintLevels: number[] = [-Infinity];
     maxLevels: number[] = [-Infinity];
     maxTimer: number;
-    constructor(container: HTMLDivElement, meterNode: MeterNode, gainNode: GainNode, state?: GainUIProps) {
+    /**
+     * Called with the value the user sets: once at the end of a click or drag,
+     * and on a double-click. Like a DOM `change` event, assigning `value` from
+     * code does not call it.
+     */
+    onChange?: (value: number) => void;
+    /** Value when the current click or drag started. */
+    pointerDownValue: number;
+    constructor(container: HTMLDivElement, meterNode: MeterNode, gainNode: GainNode, state?: Partial<GainUIProps>) {
         this.container = container;
         this.meterNode = meterNode;
         this.gainNode = gainNode;
@@ -119,8 +137,12 @@ export class GainUI {
             textcolor: "rgba(255, 255, 255, 1)",
             tribordercolor: "rgba(80, 80, 80, 1)",
             tricolor: "rgba(165, 165, 165, 1)",
+            limitcolor: "rgba(255, 255, 255, 0.15)",
             ...(state || {})
         };
+        // The gain starts at the initial value directly: there is nothing to glide from yet.
+        this.state.value = Math.min(this.state.value, this.faderMax);
+        this.gainNode.gain.value = dbToGain(this.state.value);
         this.getChildren();
         this.bind();
         this.paint();
@@ -200,16 +222,31 @@ export class GainUI {
     handleDblClick = (e: MouseEvent) => {
         e.preventDefault();
         this.value = 0;
+        this.commit();
     }
-    handlePointerUp = (e: PointerUpEvent) => {};
+    /** Ends a click or drag: reports the value once if the gesture changed it. */
+    handlePointerUp = (e: PointerUpEvent) => {
+        if (this.state.value !== this.pointerDownValue) this.commit();
+    };
+    /** Reports the current value as set by the user. */
+    commit() {
+        if (this.onChange) this.onChange(this.state.value);
+    }
     /** Current fader value in dB; the setter applies the gain and repaints. */
     get value() {
         return this.state.value;
     }
     set value(valueIn: number) {
-        this.state.value = valueIn;
-        this.gainNode.gain.setValueAtTime(valueIn <= -70 ? 0 : 10 ** (valueIn / 20), 0);
+        const value = Math.min(valueIn, this.faderMax);
+        this.state.value = value;
+        // Glide to the new gain rather than stepping to it, so dragging or clicking the fader does not click or zip.
+        const { gain, context } = this.gainNode;
+        gain.setTargetAtTime(dbToGain(value), context.currentTime, GAIN_GLIDE_TIME_CONSTANT);
         this.paint();
+    }
+    /** Highest value the fader can take: `faderMax` when set, else the top of the scale. */
+    get faderMax() {
+        return this.state.faderMax ?? this.state.max;
     }
     /** Fader fill ratio in [0, 1] for the current value within [min, max]. */
     get distance() {
@@ -249,7 +286,7 @@ export class GainUI {
             return;
         }
         this.$raf = undefined;
-        const { barwidth, barbgcolor, coldcolor, warmcolor, hotcolor, overloadcolor, tribordercolor, tricolor, textcolor } = this.state;
+        const { barwidth, barbgcolor, coldcolor, warmcolor, hotcolor, overloadcolor, tribordercolor, tricolor, textcolor, limitcolor } = this.state;
         const { min, max, value, levels } = this.state;
         const channels = Math.min(this.channels, levels.length);
         const ctx = this.ctx;
@@ -322,6 +359,12 @@ export class GainUI {
             }
             top += 1.5 * barwidth;
         }
+        const faderMax = this.faderMax;
+        if (faderMax < max) {
+            const limitX = drawWidth * (faderMax - min) / (max - min);
+            ctx.fillStyle = limitcolor;
+            ctx.fillRect(left + limitX, top - barwidth * 0.5, drawWidth - limitX, barwidth);
+        }
         ctx.lineWidth = 1;
         ctx.strokeStyle = tribordercolor;
         const triOrigin: [number, number] = [
@@ -343,7 +386,7 @@ export class GainUI {
         ctx.textAlign = "left";
         ctx.fillText(`${value.toFixed(2)} dB`, 4, height - 2, width);
     }
-    /** Maps an x position within the fader to a stepped dB value, clamped to range. */
+    /** Maps an x position within the fader to a stepped dB value, clamped to the fader range. */
     getValueFromPos(e: { x: number; y: number }) {
         const { min, max } = this.state;
         const stepRange = this.stepRange;
@@ -351,11 +394,12 @@ export class GainUI {
         const step = (max - min) / trueSteps;
         let steps = Math.round((e.x - this.interactionRect[0]) / stepRange);
         steps = Math.min(trueSteps, Math.max(0, steps));
-        return steps * step + min;
+        return Math.min(steps * step + min, this.faderMax);
     }
-    /** Sets the value from a pointer press inside the fader's interaction rect. */
+    /** Starts a click or drag: remembers the value, then sets it from a press inside the fader's interaction rect. */
     handlePointerDown = (e: PointerDownEvent) => {
         const { value } = this.state;
+        this.pointerDownValue = value;
         if (
             e.x < this.interactionRect[0]
             || e.x > this.interactionRect[0] + this.interactionRect[2]

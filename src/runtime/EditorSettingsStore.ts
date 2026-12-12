@@ -47,7 +47,8 @@ export class EditorSettingsStore {
 
     /**
      * Persists the running app version. Compile options are loaded only when
-     * this value matches, preserving the legacy version-gated behavior.
+     * this value matches, preserving the legacy version-gated behavior (the
+     * output volume excepted, see `loadCompileOptions`).
      */
     saveVersion() {
         this.storage.setItem(EDITOR_VERSION_KEY, this.version);
@@ -55,18 +56,21 @@ export class EditorSettingsStore {
 
     /**
      * Returns saved compile options for the current version, or an empty object
-     * when the saved data is absent, stale, or malformed.
+     * when the saved data is absent or malformed. Options saved by another
+     * version are dropped, except the output volume: it does not depend on the
+     * version, and dropping it would jump back to 0 dB, the loud direction.
      */
     loadCompileOptions(): Partial<FaustEditorCompileOptions> {
-        const clientVersion = this.storage.getItem(EDITOR_VERSION_KEY);
-        if (clientVersion !== this.version) return {};
         const str = this.storage.getItem(EDITOR_PARAMS_KEY);
         if (!str) return {};
+        let saved: Partial<FaustEditorCompileOptions>;
         try {
-            return JSON.parse(str) as FaustEditorCompileOptions;
+            saved = JSON.parse(str);
         } catch (e) {
             return {};
         }
+        if (this.storage.getItem(EDITOR_VERSION_KEY) === this.version) return saved;
+        return saved && Number.isFinite(saved.outputVolume) ? { outputVolume: saved.outputVolume } : {};
     }
 
     /**

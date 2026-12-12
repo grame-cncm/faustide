@@ -16,7 +16,8 @@ type UnlockTarget = {
  *
  * The service owns runtime audio nodes, but UI-specific concerns stay injected:
  * state badge updates, gesture-unlock event binding, and the sample-player
- * media element lookup remain outside of this class.
+ * media element lookup remain outside of this class. `onOutputStageReady` lets
+ * the UI attach the output volume fader once the output stage exists.
  */
 type AudioEngineOptions = {
     env: FaustEditorAudioEnv;
@@ -24,6 +25,7 @@ type AudioEngineOptions = {
     mediaElementProvider?: () => HTMLMediaElement | null;
     unlockTarget?: UnlockTarget;
     onStateChange?: (state: AudioContextState) => void;
+    onOutputStageReady?: () => void;
 };
 
 /**
@@ -31,7 +33,7 @@ type AudioEngineOptions = {
  *
  * This class deliberately stops at the stable graph infrastructure:
  * AudioContext, input source cache, input gain/meter/splitter/analyser chain,
- * output analyser, and destination setup. DSP node creation/replacement remains
+ * output analyser, output volume stage, and destination setup. DSP node creation/replacement remains
  * in the runtime for now because it is tied to Faust compilation and UI binding.
  */
 export class AudioEngine {
@@ -41,6 +43,7 @@ export class AudioEngine {
     mediaElementProvider: () => HTMLMediaElement | null;
     unlockTarget?: UnlockTarget;
     onStateChange: (state: AudioContextState) => void;
+    onOutputStageReady: () => void;
 
     constructor(options: AudioEngineOptions) {
         this.env = options.env;
@@ -49,6 +52,7 @@ export class AudioEngine {
         this.mediaElementProvider = options.mediaElementProvider || (() => null);
         this.unlockTarget = options.unlockTarget;
         this.onStateChange = options.onStateChange || (() => undefined);
+        this.onOutputStageReady = options.onOutputStageReady || (() => undefined);
     }
 
     /**
@@ -62,6 +66,7 @@ export class AudioEngine {
         await this.ensureInput(deviceId);
         this.ensureInputGraph();
         this.ensureDestination();
+        this.ensureOutputGraph();
         return this.env;
     }
 
@@ -135,5 +140,31 @@ export class AudioEngine {
         this.audioState.setDestination(this.env.audioCtx.destination);
         this.env.destination.channelCount = this.env.destination.maxChannelCount;
         this.env.destination.channelInterpretation = "discrete";
+    }
+
+    /**
+     * Builds the output volume stage that sits between the DSP and the
+     * destination: gain -> destination, with a meter tapping the gain so the
+     * fader shows the level actually sent to the speakers.
+     *
+     * The gain only scales what is heard: the output analyser, the plot and the
+     * recorder read the DSP before this stage. The meter's own output goes
+     * through a muted gain because a ScriptProcessor must reach the destination
+     * to be processed. The stage is built once, so repeated initialization (a
+     * device change) keeps the listening level. The fader itself belongs to the
+     * UI, which `onOutputStageReady` tells when the nodes exist.
+     */
+    private ensureOutputGraph() {
+        if (this.env.gainOutput) return;
+        const { audioCtx, destination } = this.env;
+        this.env.gainOutput = audioCtx.createGain();
+        this.env.gainOutput.connect(destination);
+        this.env.meterOutput = createMeterNode(audioCtx);
+        this.env.gainOutput.connect(this.env.meterOutput, 0, 0);
+        const meterSink = audioCtx.createGain();
+        meterSink.gain.value = 0;
+        this.env.meterOutput.connect(meterSink);
+        meterSink.connect(destination);
+        this.onOutputStageReady();
     }
 }

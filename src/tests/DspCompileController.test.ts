@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DspCompileController } from "../ui/DspCompileController";
+import { installAnimationFrameMock } from "./helpers/animationFrame";
 
 const setupDom = () => {
     document.body.innerHTML = `
@@ -126,6 +127,7 @@ describe("DspCompileController", () => {
     });
 
     it("passes plotted buffers to analyser and recorder when recording is enabled", async () => {
+        const frames = installAnimationFrameMock();
         const { controller, options } = bindController({
             options: {
                 recorder: { enabled: true, append: vi.fn(() => 1.25) }
@@ -138,5 +140,11 @@ describe("DspCompileController", () => {
 
         expect(options.uiEnv.analyser.plotHandler).toHaveBeenCalledWith([new Float32Array([1])], 4, undefined);
         expect(options.recorder.append).toHaveBeenCalledWith([new Float32Array([1])], 4);
+
+        // The recorded length is shown over the next animation frames. Running
+        // them here keeps them from firing, or not, after the test has ended.
+        while (frames.step());
+        frames.restore();
+        expect($("#recorder-time")[0].innerText).toMatch(/:01\.250$/);
     });
 });

@@ -1,4 +1,5 @@
 import type { FaustAudioWorkletNode, FaustScriptProcessorNode } from "@grame/faustwasm";
+import type { GainUI } from "../../MeterNode";
 import type { FaustEditorAudioEnv } from "../types";
 
 type DspNode = FaustScriptProcessorNode<any> | FaustAudioWorkletNode<any>;
@@ -102,6 +103,19 @@ export class AudioGraphState {
         this.env.destination = destination;
     }
 
+    /** Records the fader the UI attached to the output volume stage. */
+    setOutputGainUI(gainUI: GainUI): void {
+        this.env.gainUIOutput = gainUI;
+    }
+
+    /**
+     * Node the DSP output is connected to: the output volume gain when the
+     * audio engine has built it, otherwise the destination itself.
+     */
+    get outputNode(): AudioNode | undefined {
+        return this.env.gainOutput || this.env.destination;
+    }
+
     /**
      * Tears down the current DSP node: detaches it from the input gain and the
      * destination, destroys it, and clears the slot. Single owner of the DSP
@@ -130,17 +144,17 @@ export class AudioGraphState {
         }
     }
 
-    /** Connects a node to the audio destination and records the flag. */
+    /** Connects a node to the output (through the volume gain) and records the flag. */
     connectToOutput(node: DspNode): void {
-        node.connect(this.env.destination);
+        node.connect(this.outputNode);
         this.markConnectedToOutput(true);
     }
 
-    /** Disconnects the current DSP from the destination if currently connected. */
+    /** Disconnects the current DSP from the output if currently connected. */
     disconnectFromOutput(): void {
         const dsp = this.env.dsp;
         if (dsp && this.connectedToOutput) {
-            dsp.disconnect(this.env.destination);
+            dsp.disconnect(this.outputNode);
             this.markConnectedToOutput(false);
         }
     }

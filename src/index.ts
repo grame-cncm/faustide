@@ -73,6 +73,7 @@ import { MidiController } from "./ui/MidiController";
 import { RecorderController } from "./ui/RecorderController";
 import { PlotController } from "./ui/PlotController";
 import { AudioOutputController } from "./ui/AudioOutputController";
+import { OutputVolumeController } from "./ui/OutputVolumeController";
 import { AudioInputController } from "./ui/AudioInputController";
 import { AudioDeviceController } from "./ui/AudioDeviceController";
 import { AudioOutputStateView } from "./ui/AudioOutputStateView";
@@ -201,7 +202,9 @@ $(async () => {
      * Core runtime graph.
      *
      * AudioEngine owns the base Web Audio graph and must be constructed before
-     * controllers that can request audio input/output. DspRunner owns Faust DSP
+     * controllers that can request audio input/output. OutputVolumeController
+     * attaches the output volume fader when AudioEngine has built the output
+     * stage, so it is constructed first. DspRunner owns Faust DSP
      * node creation/replacement and depends on the already-created compile
      * environment. AnalyserScopeController owns analyser/plot scope startup and
      * is initialized in two stages: lightweight plot setup here, full analyser
@@ -213,8 +216,14 @@ $(async () => {
      * composition root only supplies browser adapters and callbacks between
      * these pieces.
      */
+    const outputVolumeController = new OutputVolumeController({
+        audioEnv,
+        compileOptions,
+        saveEditorParams: () => runtimeSettings.saveCompileOptions(compileOptions)
+    });
     const audioEngine = new AudioEngine({
         env: audioEnv,
+        onOutputStageReady: () => outputVolumeController.attach(),
         ...browserAudioEngineBindings.createOptions()
     });
     const initializeAudioContext = (deviceId?: string) => audioEngine.initialize(deviceId);
