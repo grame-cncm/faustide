@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DspCompileController } from "../ui/DspCompileController";
+import { installAnimationFrameMock } from "./helpers/animationFrame";
 
 const setupDom = () => {
     document.body.innerHTML = `
@@ -123,6 +124,30 @@ describe("DspCompileController", () => {
         });
         resolveRun({ success: true, node });
         await expect(first).resolves.toEqual({ success: true });
+    });
+
+    it("writes the recorder time label every third animation frame only", async () => {
+        const frames = installAnimationFrameMock();
+        const writes: string[] = [];
+        Object.defineProperty($("#recorder-time")[0], "innerText", { set: (text: string) => writes.push(text) });
+        const { controller, options } = bindController({
+            options: {
+                recorder: { enabled: true, append: vi.fn(() => 1.25) }
+            }
+        });
+
+        await controller.run("process = _;");
+        options.dspRunner.run.mock.calls[0][0].plotHandler([new Float32Array([1])], 4);
+        frames.step();
+        frames.step();
+        const beforeThirdFrame = [...writes];
+        frames.step();
+        const pending = frames.frames.length;
+        frames.restore();
+
+        expect(beforeThirdFrame).toEqual([]);
+        expect(writes).toEqual(["0:01.250"]);
+        expect(pending).toBe(0);
     });
 
     it("passes plotted buffers to analyser and recorder when recording is enabled", async () => {

@@ -3,6 +3,7 @@ import type { DspRunner } from "../runtime/DspRunner";
 import type { FaustEditorAudioEnv, FaustEditorCompileOptions, FaustEditorUIEnv } from "../runtime/types";
 import type { AlertController } from "./AlertController";
 import type { FaustUiController } from "./FaustUiController";
+import { formatDuration } from "../utils";
 
 type DspCompileControllerOptions = {
     audioEnv: FaustEditorAudioEnv;
@@ -127,12 +128,9 @@ export class DspCompileController {
             if (mediaLengthFrame % 3 !== 0) {
                 if (mediaLengthRaf) cancelAnimationFrame(mediaLengthRaf);
                 mediaLengthRaf = requestAnimationFrame(() => mediaLengthDisplay(t));
+                return;
             }
-            const d = new Date(t * 1000);
-            const min = d.getMinutes();
-            const sec = `0${d.getSeconds()}`.slice(-2);
-            const ms = `00${d.getMilliseconds()}`.slice(-3);
-            mediaLengthSpan.innerText = `${min}:${sec}.${ms}`;
+            mediaLengthSpan.innerText = formatDuration(t);
         };
         return (plotted: Float32Array[], index: number, events?: { type: string; data: any }[]) => {
             this.uiEnv.analyser.plotHandler(plotted, index, events);

@@ -171,6 +171,19 @@ export const getRms = (t: Float32Array) => {
 };
 
 /**
+ * Formats a duration in seconds as `m:ss.mmm`, e.g. `0:01.250`.
+ *
+ * Computed from the number rather than through a `Date`, whose getters use the
+ * local time zone (UTC+5:30 would add 30 minutes). Minutes do not wrap at an hour.
+ */
+export const formatDuration = (sec: number) => {
+    const ms = Math.floor(sec * 1000);
+    const min = Math.floor(ms / 60000);
+    const s = `0${Math.floor(ms / 1000) % 60}`.slice(-2);
+    return `${min}:${s}.${`00${ms % 1000}`.slice(-3)}`;
+};
+
+/**
  * `localStorage` wrapper that never throws.
  *
  * Browsers block storage in private mode or when quota is exceeded; each

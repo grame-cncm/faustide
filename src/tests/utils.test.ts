@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { FFTR } from "kissfft-js";
-import { getFrequencyDomainFrame, getRms, mod, safeStorage, setWrap, sliceWrap, wrap } from "../utils";
+import { formatDuration, getFrequencyDomainFrame, getRms, mod, safeStorage, setWrap, sliceWrap, wrap } from "../utils";
 
 describe("utils", () => {
     it("wraps modulo for positive and negative values", () => {
@@ -27,6 +27,24 @@ describe("utils", () => {
 
     it("computes RMS", () => {
         expect(getRms(new Float32Array([3, 4]))).toBeCloseTo(Math.sqrt(12.5));
+    });
+
+    it("formats a duration as minutes, seconds and milliseconds", () => {
+        expect(formatDuration(0)).toBe("0:00.000");
+        expect(formatDuration(1.25)).toBe("0:01.250");
+        expect(formatDuration(59.999)).toBe("0:59.999");
+        expect(formatDuration(3725.5)).toBe("62:05.500");
+    });
+
+    it("formats a duration the same in a time zone with a half-hour offset", () => {
+        const tz = process.env.TZ;
+        process.env.TZ = "Asia/Kolkata";
+        try {
+            expect(formatDuration(1.25)).toBe("0:01.250");
+        } finally {
+            if (tz === undefined) delete process.env.TZ;
+            else process.env.TZ = tz;
+        }
     });
 
     it("derives magnitude and phase from one FFT result", () => {

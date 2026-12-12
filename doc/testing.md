@@ -19,6 +19,11 @@ indexToFrequency(256, 512, 48000) → 12000 Hz ✓
 logarithmicPositionToFrequency(0.5, 100, 10000) ≈ 1000 Hz ✓
 ```
 
+Time formatting must not depend on the machine's time zone. `utils.test.ts`
+checks `formatDuration` with `process.env.TZ` set to `Asia/Kolkata` (UTC+5:30),
+so going back to `Date` getters fails on every machine, not only in zones with a
+half-hour offset.
+
 ### b) Tests with Web Audio API mocks
 
 Classes that depend on `AudioContext`, `AudioWorklet`, `faustwasm`, etc. receive injected doubles via `vi.mock()`. Observable behaviour is asserted (audio graph built, methods called) without touching a real browser.
@@ -52,6 +57,10 @@ injecting fake tracker/service/file-manager objects and dispatching jsdom
 UI controllers are tested by injecting a real jsdom DOM. The test creates the required HTML elements, invokes the controller, then asserts DOM mutations.
 
 **Examples:** `AlertController.test.ts`, `DspCompileController.test.ts`, `ScopeDrawLoop.test.ts`
+
+To check how often a label is written, `DspCompileController.test.ts` defines an
+`innerText` setter on the element and steps animation frames one at a time with
+`installAnimationFrameMock`.
 
 Helpers in `src/tests/helpers/` provide reusable doubles:
 
@@ -115,4 +124,4 @@ operating-system prompt. Real microphone and speaker checks remain manual.
 
 Files at 0% or low coverage require the E2E level to be exercised — `index.ts`, `FaustEditorFactory.ts`, `BootstrapLoaders.ts` — they are out of reach for jsdom by design, as they depend on a real browser environment (AudioWorklet, full DOM lifecycle, network asset loading).
 
-Coverage thresholds are configured in `vitest.config.ts` as anti-regression floors (currently statements ≥ 80.4%, branches ≥ 67.8%, functions ≥ 78.5%, lines ≥ 83.3%). They sit just below the current measured values so the suite cannot silently backslide; raise them whenever coverage improves.
+Coverage thresholds are configured in `vitest.config.ts` as anti-regression floors (currently statements ≥ 81.4%, branches ≥ 69.3%, functions ≥ 80.1%, lines ≥ 84.1%). They sit just below the current measured values so the suite cannot silently backslide; raise them whenever coverage improves.
