@@ -154,6 +154,25 @@ describe("GainUI", () => {
         expect(ui.distance).toBeCloseTo(70 / 80, 5); // still drawn on the -70..+10 dB scale
     });
 
+    it("starts the gain at the initial value without a glide, within the fader range", () => {
+        const { ui, setTargetAtTime } = makeGainUI({ faderMax: 0, value: -20 });
+        expect(ui.value).toBe(-20);
+        expect(ui.gainNode.gain.value).toBeCloseTo(0.1, 5);
+        expect(setTargetAtTime).not.toHaveBeenCalled();
+
+        expect(makeGainUI({ faderMax: 0, value: 6 }).ui.value).toBe(0);
+    });
+
+    it("reports each new value to onChange", () => {
+        const { ui } = makeGainUI({ faderMax: 0 });
+        ui.onChange = vi.fn();
+
+        ui.value = -6;
+        expect(ui.onChange).toHaveBeenLastCalledWith(-6);
+        ui.value = 3;
+        expect(ui.onChange).toHaveBeenLastCalledWith(0);
+    });
+
     it("sets the value when a pointer lands inside the fader", () => {
         const { ui, setTargetAtTime } = makeGainUI();
         ui.interactionRect = [0, 0, 100, 40];

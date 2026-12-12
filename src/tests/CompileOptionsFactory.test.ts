@@ -14,6 +14,7 @@ describe("createCompileOptions", () => {
         expect(compileOptions.plotFFTWindow).toBe("auto");
         expect(compileOptions.exportPlatform).toBe("source");
         expect(compileOptions.exportArch).toBe("cplusplus");
+        expect(compileOptions.outputVolume).toBe(0);
         expect(compileOptions.args).toEqual(["-f", "10", "-I", "/usr/share/project/"]);
     });
 
@@ -26,13 +27,15 @@ describe("createCompileOptions", () => {
                 voices: 8,
                 realtimeCompile: true,
                 args: ["-bad"],
-                mainFile: "main.dsp"
+                mainFile: "main.dsp",
+                outputVolume: -12
             } as any
         });
 
         expect(compileOptions.useWorklet).toBe(true);
         expect(compileOptions.voices).toBe(8);
         expect(compileOptions.mainFile).toBe("main.dsp");
+        expect(compileOptions.outputVolume).toBe(-12);
         expect(compileOptions.realtimeCompile).toBe(false);
         expect(compileOptions.args).toEqual(["-f", "10", "-I", "/tmp/project/"]);
     });

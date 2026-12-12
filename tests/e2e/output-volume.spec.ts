@@ -103,6 +103,22 @@ test.describe("Output volume", () => {
         expect(samples[samples.length - 1]).toBeCloseTo(0.01, 3);
     });
 
+    test("the volume is saved with the compile options and restored after a reload", async ({ page }) => {
+        await openApp(page);
+        await setEditorCode(page, SINE_DSP);
+        await runDsp(page);
+        await page.evaluate(() => { window.faustEnv.audioEnv.gainUIOutput.value = -20; });
+        expect(await page.evaluate(() => JSON.parse(localStorage.getItem("faust_editor_params")).outputVolume)).toBe(-20);
+
+        await page.reload();
+        await page.waitForFunction(() => Boolean(window.faustEnv && window.faustEnv.uiEnv && window.faustEnv.uiEnv.fileManager));
+        await setEditorCode(page, SINE_DSP);
+        await runDsp(page);
+        expect(await page.evaluate(() => window.faustEnv.audioEnv.gainUIOutput.value)).toBe(-20);
+        expect(await outputGain(page)).toBeCloseTo(0.1, 5);
+        await expect.poll(() => outputMeterDb(page), { timeout: 15000 }).toBeCloseTo(SINE_DB - 20, 0);
+    });
+
     test("the volume survives a recompile and the DAC toggle", async ({ page }) => {
         await openApp(page);
         await setEditorCode(page, SINE_DSP);

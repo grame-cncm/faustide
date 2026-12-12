@@ -1,5 +1,5 @@
 import { AudioGraphState } from "./state/AudioGraphState";
-import type { FaustEditorAudioEnv } from "./types";
+import type { FaustEditorAudioEnv, FaustEditorCompileOptions } from "./types";
 import { GainUI, createMeterNode } from "../MeterNode";
 
 /**
@@ -16,7 +16,8 @@ type UnlockTarget = {
  *
  * The service owns runtime audio nodes, but UI-specific concerns stay injected:
  * state badge updates, gesture-unlock event binding, and the sample-player
- * media element lookup remain outside of this class.
+ * media element lookup remain outside of this class. `compileOptions` and
+ * `saveEditorParams` carry the saved output volume.
  */
 type AudioEngineOptions = {
     env: FaustEditorAudioEnv;
@@ -25,6 +26,8 @@ type AudioEngineOptions = {
     mediaElementProvider?: () => HTMLMediaElement | null;
     unlockTarget?: UnlockTarget;
     onStateChange?: (state: AudioContextState) => void;
+    compileOptions?: Pick<FaustEditorCompileOptions, "outputVolume">;
+    saveEditorParams?: () => void;
 };
 
 /**
@@ -43,6 +46,8 @@ export class AudioEngine {
     mediaElementProvider: () => HTMLMediaElement | null;
     unlockTarget?: UnlockTarget;
     onStateChange: (state: AudioContextState) => void;
+    compileOptions?: Pick<FaustEditorCompileOptions, "outputVolume">;
+    saveEditorParams: () => void;
 
     constructor(options: AudioEngineOptions) {
         this.env = options.env;
@@ -52,6 +57,8 @@ export class AudioEngine {
         this.mediaElementProvider = options.mediaElementProvider || (() => null);
         this.unlockTarget = options.unlockTarget;
         this.onStateChange = options.onStateChange || (() => undefined);
+        this.compileOptions = options.compileOptions;
+        this.saveEditorParams = options.saveEditorParams || (() => undefined);
     }
 
     /**
@@ -153,6 +160,8 @@ export class AudioEngine {
      * repeated initialization, so a device change keeps the listening level.
      * The fader stops at 0 dB so it can only lower the level, never push it
      * into clipping; its meter keeps the +10 dB scale to show a patch that clips.
+     * It starts at the volume saved in the compile options (`outputVolume`,
+     * persisted with them) and saves every change, so a reload keeps the level.
      */
     private ensureOutputGraph() {
         if (this.env.gainOutput) return;
@@ -165,6 +174,17 @@ export class AudioEngine {
         meterSink.gain.value = 0;
         this.env.meterOutput.connect(meterSink);
         meterSink.connect(destination);
-        if (this.outputGainContainer) this.env.gainUIOutput = new GainUI(this.outputGainContainer, this.env.meterOutput, this.env.gainOutput, { faderMax: 0 });
+        if (!this.outputGainContainer) return;
+        const { compileOptions } = this;
+        const saved = compileOptions && compileOptions.outputVolume;
+        this.env.gainUIOutput = new GainUI(this.outputGainContainer, this.env.meterOutput, this.env.gainOutput, {
+            faderMax: 0,
+            value: Number.isFinite(saved) ? saved : 0
+        });
+        if (!compileOptions) return;
+        this.env.gainUIOutput.onChange = (value) => {
+            compileOptions.outputVolume = value;
+            this.saveEditorParams();
+        };
     }
 }

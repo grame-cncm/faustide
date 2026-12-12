@@ -22,7 +22,8 @@ import type { StaticScope } from "../StaticScope";
  *
  * Produced by `createCompileOptions` and persisted through
  * {@link EditorSettingsStore}; mixes editor preferences (plot, voices, export
- * target) with Faust compiler arguments (`args`, `useDouble`, `useWorklet`).
+ * target, output volume in dB) with Faust compiler arguments (`args`,
+ * `useDouble`, `useWorklet`).
  */
 export type FaustEditorCompileOptions = {
     mainFile?: string;
@@ -47,6 +48,7 @@ export type FaustEditorCompileOptions = {
     guiBuilderUrl: string;
     exportPlatform: string;
     exportArch: string;
+    outputVolume: number;
 };
 
 /**

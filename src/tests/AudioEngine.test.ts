@@ -173,6 +173,65 @@ describe("AudioEngine", () => {
         expect(createMeterNode).toHaveBeenCalledTimes(2);
     });
 
+    it("starts the output fader at the saved volume and saves each change", async () => {
+        const { AudioEngine } = await import("../runtime/AudioEngine");
+        const env: any = {
+            dspConnectedToInput: false,
+            dspConnectedToOutput: false,
+            inputEnabled: false,
+            outputEnabled: false
+        };
+        const context = new AudioContextMock();
+        (window as any).AudioContext = vi.fn(function AudioContext() {
+            return context;
+        });
+        (window as any).webkitAudioContext = undefined;
+        const outputGainContainer = document.createElement("div");
+        const compileOptions = { outputVolume: -18 };
+        const saveEditorParams = vi.fn();
+
+        await new AudioEngine({
+            env,
+            gainContainer: document.createElement("div"),
+            outputGainContainer,
+            compileOptions,
+            saveEditorParams
+        }).initialize();
+
+        const outputUi = gainUiInstances.find(e => e.container === outputGainContainer);
+        expect(outputUi.state).toEqual({ faderMax: 0, value: -18 });
+        expect(saveEditorParams).not.toHaveBeenCalled();
+        env.gainUIOutput.onChange(-6);
+        expect(compileOptions.outputVolume).toBe(-6);
+        expect(saveEditorParams).toHaveBeenCalledTimes(1);
+    });
+
+    it("starts the output fader at 0 dB when the saved volume is not a number", async () => {
+        const { AudioEngine } = await import("../runtime/AudioEngine");
+        const env: any = {
+            dspConnectedToInput: false,
+            dspConnectedToOutput: false,
+            inputEnabled: false,
+            outputEnabled: false
+        };
+        const context = new AudioContextMock();
+        (window as any).AudioContext = vi.fn(function AudioContext() {
+            return context;
+        });
+        (window as any).webkitAudioContext = undefined;
+        const outputGainContainer = document.createElement("div");
+
+        await new AudioEngine({
+            env,
+            gainContainer: document.createElement("div"),
+            outputGainContainer,
+            compileOptions: { outputVolume: "loud" as any }
+        }).initialize();
+
+        const outputUi = gainUiInstances.find(e => e.container === outputGainContainer);
+        expect(outputUi.state).toEqual({ faderMax: 0, value: 0 });
+    });
+
     it("creates the output gain without a fader when no container is given", async () => {
         const { AudioEngine } = await import("../runtime/AudioEngine");
         const env: any = {
