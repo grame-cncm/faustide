@@ -13,9 +13,9 @@ vi.mock("../MeterNode", () => ({
         container: HTMLDivElement;
         channels = 2;
 
-        constructor(container: HTMLDivElement, meterNode: any, gainNode: any) {
+        constructor(container: HTMLDivElement, meterNode: any, gainNode: any, state?: any) {
             this.container = container;
-            gainUiInstances.push({ container, meterNode, gainNode, instance: this });
+            gainUiInstances.push({ container, meterNode, gainNode, state, instance: this });
         }
     }
 }));
@@ -160,6 +160,8 @@ describe("AudioEngine", () => {
         expect(meterSink.connect).toHaveBeenCalledWith(context.destination);
         const outputUi = gainUiInstances.find(e => e.container === outputGainContainer);
         expect(outputUi).toMatchObject({ meterNode: meterOutput, gainNode: gainOutput, instance: gainUIOutput });
+        // The output fader stops at 0 dB so it can never push the output into clipping.
+        expect(outputUi.state).toMatchObject({ faderMax: 0 });
 
         // A later initialization (e.g. an input device change) keeps the nodes
         // and the user's volume, unlike the input fader which is reset to 0 dB.

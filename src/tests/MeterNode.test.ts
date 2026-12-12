@@ -73,13 +73,13 @@ describe("GainUI", () => {
     let canvasMock: ReturnType<typeof installMockCanvasContext>;
     let rafMock: ReturnType<typeof installAnimationFrameMock>;
 
-    const makeGainUI = () => {
+    const makeGainUI = (state?: ConstructorParameters<typeof GainUI>[3]) => {
         const container = document.createElement("div");
         document.body.appendChild(container);
         const meterNode: any = {};
         const setTargetAtTime = vi.fn();
         const gainNode = { gain: { setTargetAtTime }, context: { currentTime: 2.5 } } as unknown as GainNode;
-        const ui = new GainUI(container, meterNode, gainNode);
+        const ui = new GainUI(container, meterNode, gainNode, state);
         return { ui, setTargetAtTime };
     };
 
@@ -141,6 +141,17 @@ describe("GainUI", () => {
         expect(ui.getValueFromPos({ x: 50, y: 0 })).toBeCloseTo(-30, 5); // mid -> -30 dB
         expect(ui.getValueFromPos({ x: 1000, y: 0 })).toBe(10); // clamp to max
         expect(ui.getValueFromPos({ x: -50, y: 0 })).toBe(-70); // clamp to min
+    });
+
+    it("stops the fader at faderMax while the meter keeps its full scale", () => {
+        const { ui, setTargetAtTime } = makeGainUI({ faderMax: 0 });
+        ui.interactionRect = [0, 0, 100, 40];
+
+        expect(ui.getValueFromPos({ x: 1000, y: 0 })).toBe(0); // the right end is 0 dB, not +10 dB
+        ui.value = 6;
+        expect(ui.value).toBe(0);
+        expect(setTargetAtTime.mock.calls.at(-1)![0]).toBe(1);
+        expect(ui.distance).toBeCloseTo(70 / 80, 5); // still drawn on the -70..+10 dB scale
     });
 
     it("sets the value when a pointer lands inside the fader", () => {

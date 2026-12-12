@@ -151,6 +151,8 @@ export class AudioEngine {
      * through a muted gain because a ScriptProcessor must reach the destination
      * to be processed. Unlike the input fader, the value is not reset on
      * repeated initialization, so a device change keeps the listening level.
+     * The fader stops at 0 dB so it can only lower the level, never push it
+     * into clipping; its meter keeps the +10 dB scale to show a patch that clips.
      */
     private ensureOutputGraph() {
         if (this.env.gainOutput) return;
@@ -163,6 +165,6 @@ export class AudioEngine {
         meterSink.gain.value = 0;
         this.env.meterOutput.connect(meterSink);
         meterSink.connect(destination);
-        if (this.outputGainContainer) this.env.gainUIOutput = new GainUI(this.outputGainContainer, this.env.meterOutput, this.env.gainOutput);
+        if (this.outputGainContainer) this.env.gainUIOutput = new GainUI(this.outputGainContainer, this.env.meterOutput, this.env.gainOutput, { faderMax: 0 });
     }
 }

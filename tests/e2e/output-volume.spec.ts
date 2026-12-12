@@ -63,6 +63,23 @@ test.describe("Output volume", () => {
         await expect.poll(() => outputGain(page)).toBeCloseTo(1, 5);
     });
 
+    test("the fader stops at 0 dB so the volume cannot add gain", async ({ page }) => {
+        await openApp(page);
+        await setEditorCode(page, SINE_DSP);
+        await runDsp(page);
+        await page.evaluate(() => { window.faustEnv.audioEnv.gainUIOutput.value = -20; });
+        const canvas = page.locator("#output-gain canvas");
+        const box = await canvas.boundingBox();
+
+        // The right end of the scale is +10 dB, but the output fader stops at 0 dB.
+        await canvas.click({ position: { x: box.width - 1, y: 2 } });
+        await expect.poll(() => page.evaluate(() => window.faustEnv.audioEnv.gainUIOutput.value)).toBe(0);
+        await page.evaluate(() => { window.faustEnv.audioEnv.gainUIOutput.value = 6; });
+        expect(await page.evaluate(() => window.faustEnv.audioEnv.gainUIOutput.value)).toBe(0);
+        await expect.poll(() => outputGain(page)).toBeCloseTo(1, 5);
+        await expect.poll(() => outputMeterDb(page), { timeout: 15000 }).toBeCloseTo(SINE_DB, 0);
+    });
+
     test("a volume change glides to the new gain instead of stepping", async ({ page }) => {
         await openApp(page);
         await setEditorCode(page, SINE_DSP);

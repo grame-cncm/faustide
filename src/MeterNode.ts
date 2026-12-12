@@ -65,6 +65,8 @@ declare interface GainUIProps {
     levels: number[];
     min: number;
     max: number;
+    /** Highest value the fader can reach, when it must stop below the top of the meter scale. */
+    faderMax?: number;
     step: number;
     barwidth?: number;
     barbgcolor?: string;
@@ -80,7 +82,8 @@ declare interface GainUIProps {
 const GAIN_GLIDE_TIME_CONSTANT = 0.01;
 /**
  * A Live-like meter UI with a gain controller.
- * Range from -70dB to +10dB, linear in dB unit.
+ * Range from -70dB to +10dB, linear in dB unit. The fader can be stopped lower
+ * with `faderMax` while the meter keeps the full scale.
  * Needs a MeterNode described above
  * and a WebAudio GainNode to get the gain controller functional.
  *
@@ -102,7 +105,7 @@ export class GainUI {
     paintLevels: number[] = [-Infinity];
     maxLevels: number[] = [-Infinity];
     maxTimer: number;
-    constructor(container: HTMLDivElement, meterNode: MeterNode, gainNode: GainNode, state?: GainUIProps) {
+    constructor(container: HTMLDivElement, meterNode: MeterNode, gainNode: GainNode, state?: Partial<GainUIProps>) {
         this.container = container;
         this.meterNode = meterNode;
         this.gainNode = gainNode;
@@ -209,11 +212,16 @@ export class GainUI {
         return this.state.value;
     }
     set value(valueIn: number) {
-        this.state.value = valueIn;
+        const value = Math.min(valueIn, this.faderMax);
+        this.state.value = value;
         // Glide to the new gain rather than stepping to it, so dragging or clicking the fader does not click or zip.
         const { gain, context } = this.gainNode;
-        gain.setTargetAtTime(valueIn <= -70 ? 0 : 10 ** (valueIn / 20), context.currentTime, GAIN_GLIDE_TIME_CONSTANT);
+        gain.setTargetAtTime(value <= -70 ? 0 : 10 ** (value / 20), context.currentTime, GAIN_GLIDE_TIME_CONSTANT);
         this.paint();
+    }
+    /** Highest value the fader can take: `faderMax` when set, else the top of the scale. */
+    get faderMax() {
+        return this.state.faderMax ?? this.state.max;
     }
     /** Fader fill ratio in [0, 1] for the current value within [min, max]. */
     get distance() {
@@ -347,7 +355,7 @@ export class GainUI {
         ctx.textAlign = "left";
         ctx.fillText(`${value.toFixed(2)} dB`, 4, height - 2, width);
     }
-    /** Maps an x position within the fader to a stepped dB value, clamped to range. */
+    /** Maps an x position within the fader to a stepped dB value, clamped to the fader range. */
     getValueFromPos(e: { x: number; y: number }) {
         const { min, max } = this.state;
         const stepRange = this.stepRange;
@@ -355,7 +363,7 @@ export class GainUI {
         const step = (max - min) / trueSteps;
         let steps = Math.round((e.x - this.interactionRect[0]) / stepRange);
         steps = Math.min(trueSteps, Math.max(0, steps));
-        return steps * step + min;
+        return Math.min(steps * step + min, this.faderMax);
     }
     /** Sets the value from a pointer press inside the fader's interaction rect. */
     handlePointerDown = (e: PointerDownEvent) => {
