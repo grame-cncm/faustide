@@ -52,7 +52,8 @@ export class AudioOutputController {
 
     /**
      * Sends the output to the selected device when the browser supports
-     * `AudioContext.setSinkId`, reporting a device the browser refuses.
+     * `AudioContext.setSinkId`. A device the browser refuses is reported, and
+     * the selector goes back to the device the output still plays on.
      */
     private async selectOutputDevice(id: string) {
         if (!this.getSupportOutputDeviceSelection()) return;
@@ -62,7 +63,18 @@ export class AudioOutputController {
             await this.setOutputDevice(id);
         } catch (e) {
             this.showError(`Cannot play on this output device: ${(e as Error).message}`);
+            this.showCurrentDevice();
         }
+    }
+
+    /**
+     * Selects the device the audio context plays on, without applying it. An
+     * empty `sinkId` is the default device, which Chromium lists first.
+     */
+    private showCurrentDevice() {
+        const { sinkId } = this.audioEnv.audioCtx as AudioContext & { sinkId?: string };
+        const $select = $<HTMLSelectElement>("#select-audio-output");
+        $select.val(sinkId || $select.children("option").first().val());
     }
 
     /**

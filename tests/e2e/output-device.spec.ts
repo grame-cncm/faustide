@@ -54,6 +54,8 @@ test.describe("Output device selection", () => {
 
         await expect(page.locator(".alert-faust-code>span")).toContainText("Cannot play on this output device");
         expect(await page.evaluate(() => (window.faustEnv.audioEnv.audioCtx as AudioContext & { sinkId: string }).sinkId)).toBe("");
+        // The selector shows the device the output still plays on.
+        await expect(outputSelect(page)).toHaveValue("default");
     });
 
     test("shows 'not supported' when output devices have no ids", async ({ page }) => {

@@ -39,9 +39,9 @@ describe("AudioOutputController", () => {
         expect(setOutputDevice).not.toHaveBeenCalled();
     });
 
-    const bindSupported = (setOutputDevice: (deviceId: string) => Promise<void>) => {
+    const bindSupported = (setOutputDevice: (deviceId: string) => Promise<void>, sinkId = "") => {
         const audioEnv = {
-            audioCtx: { sampleRate: 48000 },
+            audioCtx: { sampleRate: 48000, sinkId },
             dspConnectedToInput: false,
             dspConnectedToOutput: false,
             inputEnabled: false,
@@ -86,6 +86,29 @@ describe("AudioOutputController", () => {
         $("#select-audio-output").val("speaker").trigger("change");
 
         await vi.waitFor(() => expect(options.showError).toHaveBeenCalledWith("Cannot play on this output device: Requested device not found"));
+    });
+
+    it("puts the selector back on the default device after a refusal", async () => {
+        const options = bindSupported(vi.fn(async () => {
+            throw new DOMException("Requested device not found", "NotFoundError");
+        }));
+
+        $("#select-audio-output").val("speaker").trigger("change");
+
+        await vi.waitFor(() => expect(options.showError).toHaveBeenCalled());
+        expect($("#select-audio-output").val()).toBe("-1");
+    });
+
+    it("puts the selector back on the device in use after a refusal", async () => {
+        document.querySelector("#select-audio-output").append(new Option("Headphones", "headphones"));
+        const options = bindSupported(vi.fn(async () => {
+            throw new DOMException("Requested device not found", "NotFoundError");
+        }), "speaker");
+
+        $("#select-audio-output").val("headphones").trigger("change");
+
+        await vi.waitFor(() => expect(options.showError).toHaveBeenCalled());
+        expect($("#select-audio-output").val()).toBe("speaker");
     });
 
     it("disconnects the current DSP from output when DAC is active", async () => {
