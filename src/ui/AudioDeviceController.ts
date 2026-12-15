@@ -1,5 +1,6 @@
 type AudioDeviceControllerOptions = {
     mediaDevices?: MediaDevices;
+    permissions?: Pick<Permissions, "query">;
     getSupportOutputDeviceSelection: () => boolean;
     setSupportOutputDeviceSelection: (supported: boolean) => void;
 };
@@ -7,26 +8,34 @@ type AudioDeviceControllerOptions = {
 /**
  * Owns audio device discovery and select-option synchronization.
  *
- * Browser permission prompts and devicechange events are kept here so the
- * composition root only provides the output device selection capability flag.
+ * Browser permission prompts, devicechange events and microphone permission
+ * changes are kept here so the composition root only provides the output
+ * device selection capability flag. The output selector is usable only when
+ * the browser can pick a device and lists output devices with ids, which it
+ * does once the microphone permission is granted, possibly after startup.
  */
 export class AudioDeviceController {
     private readonly mediaDevices?: MediaDevices;
+    private readonly permissions?: Pick<Permissions, "query">;
     private readonly getSupportOutputDeviceSelection: () => boolean;
     private readonly setSupportOutputDeviceSelection: (supported: boolean) => void;
+    /** Whether the browser can pick an output device at all, read once at bind. */
+    private browserSupportsOutputSelection = false;
 
     constructor(options: AudioDeviceControllerOptions) {
         this.mediaDevices = options.mediaDevices;
+        this.permissions = options.permissions;
         this.getSupportOutputDeviceSelection = options.getSupportOutputDeviceSelection;
         this.setSupportOutputDeviceSelection = options.setSupportOutputDeviceSelection;
     }
 
     /**
      * Requests device permission, populates selectors, and subscribes to
-     * browser devicechange notifications.
+     * browser devicechange notifications and microphone permission changes.
      */
     async bind() {
         if (!this.mediaDevices) return;
+        this.browserSupportsOutputSelection = this.getSupportOutputDeviceSelection();
         await this.requestAudioPermission();
         let devices: MediaDeviceInfo[];
         try {
@@ -36,31 +45,49 @@ export class AudioDeviceController {
         }
         $("#input-ui-default").hide();
         const $selectInput = $("#select-audio-input").prop("disabled", false);
-        let $selectOutput: JQuery<HTMLElement>;
-        if (this.getSupportOutputDeviceSelection()) {
-            // Without microphone permission, browsers list devices without ids.
-            if (devices.find(device => device.kind === "audiooutput" && device.deviceId)) {
-                $("#output-ui-default").hide();
-                $selectOutput = $("#select-audio-output").prop("disabled", false);
-            } else {
-                this.setSupportOutputDeviceSelection(false);
-            }
-        }
+        this.updateOutputSelection(devices);
         this.mediaDevices.ondevicechange = () => this.handleMediaDeviceChange();
-        this.appendDevices(devices, $selectInput, $selectOutput);
+        this.appendDevices(devices, $selectInput, $("#select-audio-output"));
+        await this.watchMicrophonePermission();
     }
 
     /**
-     * Synchronizes selector options after devices are added or removed.
+     * Synchronizes selector options after devices are added or removed, or
+     * after the microphone permission changed.
      */
     private async handleMediaDeviceChange() {
         await this.requestAudioPermission();
         const devices = await this.mediaDevices.enumerateDevices();
         const $selectInput = $("#select-audio-input");
         const $selectOutput = $("#select-audio-output");
+        this.updateOutputSelection(devices);
         this.removeMissingOptions($selectInput, devices, "audioinput");
         this.removeMissingOptions($selectOutput, devices, "audiooutput");
         this.appendDevices(devices, $selectInput, $selectOutput);
+    }
+
+    /**
+     * Enables the output selector when the browser can pick a device and lists
+     * an output device with an id (browsers hide ids until the microphone
+     * permission is granted), else disables it and shows "not supported".
+     */
+    private updateOutputSelection(devices: MediaDeviceInfo[]) {
+        if (!this.browserSupportsOutputSelection) return;
+        const selectable = devices.some(device => device.kind === "audiooutput" && !!device.deviceId);
+        this.setSupportOutputDeviceSelection(selectable);
+        $("#output-ui-default").toggle(!selectable);
+        $("#select-audio-output").prop("disabled", !selectable);
+    }
+
+    /**
+     * Refreshes the device lists when the microphone permission changes, so a
+     * permission granted after startup makes the output selector usable. The
+     * query is skipped where the browser does not know the "microphone" name.
+     */
+    private async watchMicrophonePermission() {
+        if (!this.permissions) return;
+        const status = await this.permissions.query({ name: "microphone" }).catch((): undefined => undefined);
+        if (status) status.onchange = () => this.handleMediaDeviceChange();
     }
 
     /**

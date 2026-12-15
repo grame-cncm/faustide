@@ -581,6 +581,7 @@ $(async () => {
     }).bind();
     await new AudioDeviceController({
         mediaDevices: navigator.mediaDevices,
+        permissions: navigator.permissions,
         getSupportOutputDeviceSelection: () => runtimeConfig.getSupportOutputDeviceSelection(),
         setSupportOutputDeviceSelection: supported => runtimeConfig.setSupportOutputDeviceSelection(supported)
     }).bind();

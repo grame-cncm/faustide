@@ -85,6 +85,95 @@ describe("AudioDeviceController", () => {
         expect($("#output-ui-default").css("display")).not.toBe("none");
     });
 
+    // Devices without ids until the microphone permission is granted, then with ids.
+    const bindWithLatePermission = async (supportedByBrowser = true) => {
+        let support = supportedByBrowser;
+        let granted = false;
+        const status = { onchange: null as (() => Promise<void>) | null };
+        const permissions = { query: vi.fn(async () => status) };
+        const mediaDevices = {
+            getUserMedia: vi.fn(async () => {
+                if (!granted) throw new DOMException("denied", "NotAllowedError");
+                return {};
+            }),
+            enumerateDevices: vi.fn(async () => granted
+                ? [device("default", "audiooutput", "Default"), device("speaker", "audiooutput", "Speaker")]
+                : [device("", "audiooutput")]),
+            ondevicechange: null
+        };
+        await new AudioDeviceController({
+            mediaDevices: mediaDevices as any,
+            permissions: permissions as any,
+            getSupportOutputDeviceSelection: () => support,
+            setSupportOutputDeviceSelection: (supported) => { support = supported; }
+        }).bind();
+        return {
+            permissions,
+            getSupport: () => support,
+            grant: async () => {
+                granted = true;
+                await status.onchange();
+            },
+            revoke: async () => {
+                granted = false;
+                await status.onchange();
+            }
+        };
+    };
+
+    it("enables the output selector when the microphone permission is granted later", async () => {
+        const { permissions, getSupport, grant } = await bindWithLatePermission();
+        expect(permissions.query).toHaveBeenCalledWith({ name: "microphone" });
+        expect($("#select-audio-output").prop("disabled")).toBe(true);
+        expect(getSupport()).toBe(false);
+
+        await grant();
+
+        expect(getSupport()).toBe(true);
+        expect($("#select-audio-output").prop("disabled")).toBe(false);
+        expect($("#output-ui-default").css("display")).toBe("none");
+        expect($("#select-audio-output option[value=speaker]").text()).toBe("Speaker");
+    });
+
+    it("disables the output selector again when the permission is revoked", async () => {
+        const { getSupport, grant, revoke } = await bindWithLatePermission();
+        await grant();
+
+        await revoke();
+
+        expect(getSupport()).toBe(false);
+        expect($("#select-audio-output").prop("disabled")).toBe(true);
+        expect($("#output-ui-default").css("display")).not.toBe("none");
+        expect($("#select-audio-output option[value=speaker]").length).toBe(0);
+    });
+
+    it("keeps the output selector off when the browser cannot pick a device", async () => {
+        const { getSupport, grant } = await bindWithLatePermission(false);
+
+        await grant();
+
+        expect(getSupport()).toBe(false);
+        expect($("#select-audio-output").prop("disabled")).toBe(true);
+        expect($("#select-audio-output option[value=speaker]").length).toBe(0);
+    });
+
+    it("binds when the browser does not know the microphone permission", async () => {
+        const mediaDevices = {
+            getUserMedia: vi.fn(async () => ({})),
+            enumerateDevices: vi.fn(async () => [device("speaker", "audiooutput", "Speaker")]),
+            ondevicechange: null
+        };
+        await new AudioDeviceController({
+            mediaDevices: mediaDevices as any,
+            permissions: { query: vi.fn(async () => { throw new TypeError("unknown permission"); }) } as any,
+            getSupportOutputDeviceSelection: () => true,
+            setSupportOutputDeviceSelection: vi.fn()
+        }).bind();
+
+        expect($("#select-audio-output").prop("disabled")).toBe(false);
+        expect($("#select-audio-output option[value=speaker]").text()).toBe("Speaker");
+    });
+
     it("refreshes options on device changes", async () => {
         const changeHandler = vi.fn();
         $("#select-audio-input").append(new Option("Old", "old"));

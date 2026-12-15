@@ -92,7 +92,7 @@ These tests run the compiled app in a real Chromium browser. They are the **only
 | `files.spec.ts` | File manager operations (add, rename, delete) |
 | `persistence.spec.ts` | Editor edits survive a reload, including one made before the debounced save ran (`page.reload()` right after the edit) |
 | `midi.spec.ts` | MIDI input wiring |
-| `output-device.spec.ts` | Output device selector: devices listed, `AudioContext.setSinkId` called with the picked one, a refused device reported, "not supported" without device ids or without `setSinkId` |
+| `output-device.spec.ts` | Output device selector: devices listed, `AudioContext.setSinkId` called with the picked one, a refused device reported (the selector back on the device in use), "not supported" without device ids or without `setSinkId`, enabled once the microphone permission is granted after startup (`navigator.permissions.query` stubbed) |
 | `plot.spec.ts` | Plot rendering, FFT windows, magnitude/phase modes and explicit dB limits, waveform selection/copy, axis reset, and Data layout |
 | `recorder.spec.ts` | Audio recorder workflow |
 | `settings.spec.ts` | Settings persistence, including embedded and popup parameter state after recompilation |

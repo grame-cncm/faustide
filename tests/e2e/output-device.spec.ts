@@ -65,6 +65,35 @@ test.describe("Output device selection", () => {
         await expect(outputSelect(page)).toBeDisabled();
     });
 
+    test("enables the selector when the microphone permission is granted after startup", async ({ page }) => {
+        // Devices have no ids until `grantMicrophone` runs, which also fires the
+        // permission's change event, as the browser does when the user allows it.
+        await page.addInitScript((devices) => {
+            type PermissionWindow = Window & { grantMicrophone?: () => void };
+            let granted = false;
+            const status = { state: "denied", onchange: null as (() => void) | null };
+            Object.defineProperty(navigator.mediaDevices, "enumerateDevices", {
+                configurable: true,
+                value: async () => (granted ? devices : devices.map(device => ({ ...device, deviceId: "", label: "" })))
+            });
+            Object.defineProperty(navigator.permissions, "query", { configurable: true, value: async () => status });
+            (window as PermissionWindow).grantMicrophone = () => {
+                granted = true;
+                status.state = "granted";
+                status.onchange?.();
+            };
+        }, OUTPUT_DEVICES);
+        await openApp(page);
+        await expect(notSupportedBadge(page)).toBeVisible();
+        await expect(outputSelect(page)).toBeDisabled();
+
+        await page.evaluate(() => (window as Window & { grantMicrophone: () => void }).grantMicrophone());
+
+        await expect(outputSelect(page)).toBeEnabled();
+        await expect(notSupportedBadge(page)).toBeHidden();
+        await expect(outputSelect(page).locator("option")).toHaveText(["Default", "USB Interface"]);
+    });
+
     test("shows 'not supported' without AudioContext.setSinkId", async ({ page }) => {
         await stubOutputDevices(page);
         await page.addInitScript(() => {
