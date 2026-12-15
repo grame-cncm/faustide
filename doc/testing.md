@@ -128,4 +128,4 @@ microphone and speaker checks remain manual.
 
 Files at 0% or low coverage require the E2E level to be exercised — `index.ts`, `FaustEditorFactory.ts`, `BootstrapLoaders.ts` — they are out of reach for jsdom by design, as they depend on a real browser environment (AudioWorklet, full DOM lifecycle, network asset loading).
 
-Coverage thresholds are configured in `vitest.config.ts` as anti-regression floors (currently statements ≥ 81.4%, branches ≥ 69.3%, functions ≥ 80.1%, lines ≥ 84.1%). They sit just below the current measured values so the suite cannot silently backslide; raise them whenever coverage improves.
+Coverage thresholds are configured in `vitest.config.ts` as anti-regression floors (currently statements ≥ 81.5%, branches ≥ 69.6%, functions ≥ 80.1%, lines ≥ 84.1%). They sit just below the current measured values so the suite cannot silently backslide; raise them whenever coverage improves.
