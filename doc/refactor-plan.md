@@ -89,8 +89,8 @@ The plan above is driven by characterization testing: behavior is locked down wi
 | Layer | Tool | Script | Scope |
 |-------|------|--------|-------|
 | Lint / style | ESLint + Stylelint | `npm test` (`test-eslint`, `test-stylelint`) | static quality gate |
-| Unit / jsdom integration | Vitest | `npm run test:unit` (`:watch`, `test:coverage`) | 90 files, 678 tests |
-| Browser end-to-end | Playwright | `npm run test:e2e` | 89 tests against the built `dist/` |
+| Unit / jsdom integration | Vitest | `npm run test:unit` (`:watch`, `test:coverage`) | 90 files, 683 tests |
+| Browser end-to-end | Playwright | `npm run test:e2e` | 90 tests against the built `dist/` |
 
 ### Unit and integration layer (Vitest)
 

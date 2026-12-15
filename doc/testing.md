@@ -86,7 +86,7 @@ These tests run the compiled app in a real Chromium browser. They are the **only
 | `audio-graph.spec.ts` | Audio routing (input/output connections) |
 | `diagram.spec.ts` | Faust SVG diagram generation, including the process/effect selector |
 | `examples.spec.ts` | Loading and running bundled examples |
-| `export.spec.ts` | Export to the Faust Service platform |
+| `export.spec.ts` | Export to the Faust Service platform; an unreachable or failing service explained in the modal (`page.route` abort and 503), with one console warning and no error |
 | `scopes.spec.ts` | Oscilloscope and spectrum analyser views |
 | `panels.spec.ts` | Panel resize behaviour |
 | `files.spec.ts` | File manager operations (add, rename, delete) |
@@ -128,4 +128,4 @@ microphone and speaker checks remain manual.
 
 Files at 0% or low coverage require the E2E level to be exercised — `index.ts`, `FaustEditorFactory.ts`, `BootstrapLoaders.ts` — they are out of reach for jsdom by design, as they depend on a real browser environment (AudioWorklet, full DOM lifecycle, network asset loading).
 
-Coverage thresholds are configured in `vitest.config.ts` as anti-regression floors (currently statements ≥ 81.5%, branches ≥ 69.6%, functions ≥ 80.1%, lines ≥ 84.1%). They sit just below the current measured values so the suite cannot silently backslide; raise them whenever coverage improves.
+Coverage thresholds are configured in `vitest.config.ts` as anti-regression floors (currently statements ≥ 81.7%, branches ≥ 69.9%, functions ≥ 80.1%, lines ≥ 84.3%). They sit just below the current measured values so the suite cannot silently backslide; raise them whenever coverage improves.

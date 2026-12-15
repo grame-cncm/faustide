@@ -1,5 +1,5 @@
 import type { FileManager } from "../FileManager";
-import type { ExportService } from "../runtime/ExportService";
+import { FaustServiceError, type ExportService } from "../runtime/ExportService";
 import type { FaustEditorCompileOptions } from "../runtime/types";
 
 type ExportControllerOptions = {
@@ -59,7 +59,7 @@ export class ExportController {
             await this.loadTargets(server);
         } catch (e) {
             const error = e instanceof Error ? e : new Error(String(e));
-            $("#export-error").text(`Could not get the export targets from ${server} (${error.message}). Check the server address, or try again later.`).show();
+            $("#export-error").text(ExportController.describeError(server, error, "Could not get the export targets")).show();
             this.onError(error);
         }
     }
@@ -92,7 +92,8 @@ export class ExportController {
             $("#qr-code").show();
             this.qrCode.toCanvas($<HTMLCanvasElement>("#qr-code")[0], href);
         } catch (e) {
-            $("#export-error").html(e).show();
+            const error = e instanceof Error ? e : new Error(String(e));
+            $("#export-error").text(ExportController.describeError(this.getServer(), error, "Export failed")).show();
         } finally {
             this.hideExportLoading();
         }
@@ -179,6 +180,37 @@ export class ExportController {
         $("#export-loading").css("display", "none");
         $("#def-exp-loading").css("display", "none");
         $("#def-exp-icon").show();
+    }
+
+    /**
+     * Explains a failed request in one sentence for the export modal, naming
+     * the service by its host and saying what the user can do.
+     *
+     * @param server the service address, as set in the export modal
+     * @param error what the request threw
+     * @param failed what failed, for an error that is not about the service
+     *        itself (e.g. the service could not build the target)
+     * @returns the text to show
+     */
+    static describeError(server: string, error: Error, failed: string) {
+        let host = server;
+        try {
+            host = new URL(server).host || server;
+        } catch {
+            // A malformed address is shown as typed.
+        }
+        if (!(error instanceof FaustServiceError)) return `${failed}: ${error.message}`;
+        const { failure } = error;
+        switch (failure.kind) {
+            case "timeout":
+                return `The export service at ${host} did not answer within ${failure.seconds} s. Check the server address, or try again later.`;
+            case "unreachable":
+                return `Could not reach the export service at ${host}. Check the server address or your connection.`;
+            default: {
+                const status = `${failure.status}${failure.statusText ? ` ${failure.statusText}` : ""}`;
+                return `The export service at ${host} answered ${status}${failure.detail ? `: ${failure.detail}` : ". Try again later."}`;
+            }
+        }
     }
 
     /**

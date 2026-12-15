@@ -1,6 +1,6 @@
 import JSZip from "jszip";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ExportService } from "../runtime/ExportService";
+import { ExportService, FaustServiceError } from "../runtime/ExportService";
 
 // ExportService is the network boundary for faustservice. Tests keep fetch
 // mocked and inspect the generated files so UI code can stay thin.
@@ -95,14 +95,28 @@ describe("ExportService", () => {
         })));
         const service = new ExportService({ targetsTimeoutMs: 20 });
 
-        await expect(service.fetchTargets("https://faust.example")).rejects.toThrow("https://faust.example/targets did not answer within 0 s");
+        const error = await service.fetchTargets("https://faust.example").catch((e: unknown) => e);
+        expect(error).toBeInstanceOf(FaustServiceError);
+        expect((error as FaustServiceError).failure).toEqual({ kind: "timeout", seconds: 0 });
+        expect((error as Error).message).toBe("https://faust.example/targets did not answer within 0 s");
     });
 
-    it("keeps a network error that is not a timeout", async () => {
+    it("reports a network error that is not a timeout as an unreachable service", async () => {
         vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Failed to fetch"); }));
         const service = new ExportService();
 
-        await expect(service.fetchTargets("https://faust.example")).rejects.toThrow("Failed to fetch");
+        const error = await service.fetchTargets("https://faust.example").catch((e: unknown) => e);
+        expect((error as FaustServiceError).failure).toEqual({ kind: "unreachable" });
+        expect((error as Error).message).toBe("https://faust.example/targets could not be reached (Failed to fetch)");
+    });
+
+    it("reports an error status when listing the targets", async () => {
+        vi.stubGlobal("fetch", vi.fn(async () => response("", { status: 503, statusText: "Service Unavailable" })));
+        const service = new ExportService();
+
+        const error = await service.fetchTargets("https://faust.example").catch((e: unknown) => e);
+        expect((error as FaustServiceError).failure).toEqual({ kind: "status", status: 503, statusText: "Service Unavailable", detail: "" });
+        expect((error as Error).message).toBe("https://faust.example/targets answered 503 Service Unavailable");
     });
 
     it("uploads a file and returns the precompiled download URL", async () => {
@@ -126,7 +140,41 @@ describe("ExportService", () => {
             location: "https://mirror.example/file.zip"
         });
         expect(fetch).toHaveBeenNthCalledWith(1, "https://faust.example/filepost", expect.objectContaining({ method: "POST" }));
-        expect(fetch).toHaveBeenNthCalledWith(2, "https://faust.example/A1B2C3/web/wasm/precompile");
+        expect(fetch).toHaveBeenNthCalledWith(2, "https://faust.example/A1B2C3/web/wasm/precompile", expect.objectContaining({ signal: expect.any(AbortSignal) }));
+    });
+
+    it("reports an error status of the service with its body", async () => {
+        vi.stubGlobal("fetch", vi.fn()
+            .mockResolvedValueOnce(response("A1B2C3"))
+            .mockResolvedValueOnce(response("ERROR: unknown architecture\n", { status: 500, statusText: "Internal Server Error" })));
+        const service = new ExportService();
+
+        const error = await service.uploadAndPrecompile({
+            server: "https://faust.example",
+            file: new File(["content"], "main.zip"),
+            platform: "web",
+            arch: "wasm"
+        }).catch((e: unknown) => e);
+
+        expect(error).toBeInstanceOf(FaustServiceError);
+        expect((error as FaustServiceError).failure).toEqual({ kind: "status", status: 500, statusText: "Internal Server Error", detail: "ERROR: unknown architecture" });
+        expect((error as Error).message).toBe("https://faust.example/A1B2C3/web/wasm/precompile answered 500 Internal Server Error: ERROR: unknown architecture");
+    });
+
+    it("reports an unreachable service while compiling the target", async () => {
+        vi.stubGlobal("fetch", vi.fn()
+            .mockResolvedValueOnce(response("A1B2C3"))
+            .mockRejectedValueOnce(new TypeError("Failed to fetch")));
+        const service = new ExportService();
+
+        const error = await service.uploadAndPrecompile({
+            server: "https://faust.example",
+            file: new File(["content"], "main.zip"),
+            platform: "web",
+            arch: "wasm"
+        }).catch((e: unknown) => e);
+
+        expect((error as FaustServiceError).failure).toEqual({ kind: "unreachable" });
     });
 
     it("keeps legacy target filename rules", () => {

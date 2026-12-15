@@ -542,7 +542,8 @@ $(async () => {
         getServer: () => runtimeConfig.getServer(),
         setServer: value => runtimeConfig.setServer(value),
         saveEditorParams: () => runtimeSettings.saveCompileOptions(compileOptions),
-        onError: error => console.error(error) // eslint-disable-line no-console
+        // The modal explains the failure; the console gets one line, not a stack.
+        onError: error => console.warn(`Export targets unavailable: ${error.message}`) // eslint-disable-line no-console
     }).bind();
     new ShareModalController({
         compileOptions,

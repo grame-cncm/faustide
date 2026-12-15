@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { FaustServiceError } from "../runtime/ExportService";
 import { ExportController } from "../ui/ExportController";
 
 const setupDom = () => {
@@ -131,13 +132,42 @@ describe("ExportController", () => {
     });
     it("says in the modal when the targets cannot be loaded", async () => {
         const exportService = createExportService();
-        exportService.fetchTargets.mockRejectedValueOnce(new Error("https://service/targets did not answer within 15 s"));
+        exportService.fetchTargets.mockRejectedValueOnce(new FaustServiceError("https://service/targets", { kind: "timeout", seconds: 15 }));
         const options = await bindController({ exportService: exportService as any });
 
-        expect($("#export-error").text()).toBe("Could not get the export targets from https://service (https://service/targets did not answer within 15 s). Check the server address, or try again later.");
+        expect($("#export-error").text()).toBe("The export service at service did not answer within 15 s. Check the server address, or try again later.");
         expect($("#export-error").css("display")).not.toBe("none");
         expect(options.onError).toHaveBeenCalled();
         expect($("#export-submit").prop("disabled")).toBe(true);
+    });
+
+    it("shows a failed export as text, with what the service answered", async () => {
+        const exportService = createExportService();
+        exportService.uploadAndPrecompile.mockRejectedValueOnce(new FaustServiceError("https://service/hash/web/wasm/precompile", {
+            kind: "status", status: 500, statusText: "Internal Server Error", detail: "<b>unknown</b> architecture"
+        }));
+        await bindController({ exportService: exportService as any });
+
+        $("#export-submit").trigger("click");
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        expect($("#export-error").text()).toBe("The export service at service answered 500 Internal Server Error: <b>unknown</b> architecture");
+        expect($("#export-error b").length).toBe(0);
+        expect($("#export-error").css("display")).not.toBe("none");
+    });
+
+    it("explains each kind of failure in one sentence", () => {
+        const describe = (error: Error, server = "https://faustservice.inria.fr") => ExportController.describeError(server, error, "Export failed");
+
+        expect(describe(new FaustServiceError("https://faustservice.inria.fr/targets", { kind: "unreachable" })))
+            .toBe("Could not reach the export service at faustservice.inria.fr. Check the server address or your connection.");
+        expect(describe(new FaustServiceError("https://faustservice.inria.fr/targets", { kind: "status", status: 503, statusText: "Service Unavailable", detail: "" })))
+            .toBe("The export service at faustservice.inria.fr answered 503 Service Unavailable. Try again later.");
+        expect(describe(new FaustServiceError("http://localhost:8080/targets", { kind: "timeout", seconds: 15 }), "http://localhost:8080"))
+            .toBe("The export service at localhost:8080 did not answer within 15 s. Check the server address, or try again later.");
+        expect(describe(new FaustServiceError("not a url/targets", { kind: "unreachable" }), "not a url"))
+            .toBe("Could not reach the export service at not a url. Check the server address or your connection.");
+        expect(describe(new Error("ERROR: compilation failed"))).toBe("Export failed: ERROR: compilation failed");
     });
 
     it("clears the error once another server answers", async () => {

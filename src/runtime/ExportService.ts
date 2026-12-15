@@ -36,6 +36,41 @@ export const TARGETS_TIMEOUT_MS = 15000;
  */
 export const UPLOAD_TIMEOUT_MS = 60000;
 
+/** How a request to the Faust service failed. */
+export type FaustServiceFailure =
+    | { kind: "timeout"; seconds: number }
+    | { kind: "unreachable" }
+    | { kind: "status"; status: number; statusText: string; detail: string };
+
+/**
+ * A request to the Faust service that failed for a reason the user can act
+ * on: the service did not answer in time, could not be reached, or answered
+ * with an error status. The message names the URL, for logs; the UI builds
+ * its own sentence from `failure`.
+ */
+export class FaustServiceError extends Error {
+    readonly url: string;
+    readonly failure: FaustServiceFailure;
+
+    constructor(url: string, failure: FaustServiceFailure, cause?: unknown) {
+        super(FaustServiceError.describe(url, failure, cause));
+        this.name = "FaustServiceError";
+        this.url = url;
+        this.failure = failure;
+    }
+
+    private static describe(url: string, failure: FaustServiceFailure, cause?: unknown) {
+        switch (failure.kind) {
+            case "timeout":
+                return `${url} did not answer within ${failure.seconds} s`;
+            case "unreachable":
+                return `${url} could not be reached${cause instanceof Error ? ` (${cause.message})` : ""}`;
+            default:
+                return `${url} answered ${failure.status}${failure.statusText ? ` ${failure.statusText}` : ""}${failure.detail ? `: ${failure.detail}` : ""}`;
+        }
+    }
+}
+
 export type ExportResult = {
     shaKey: string;
     href: string;
@@ -63,33 +98,42 @@ export class ExportService {
     }
 
     /**
-     * Fetches `url`, aborting when it has not answered within `timeoutMs`.
+     * Fetches `url`, aborting when it has not answered within `timeoutMs`
+     * (no limit when it is undefined).
      *
-     * @throws an Error naming the URL and the delay when it timed out
+     * @throws a {@link FaustServiceError} when it timed out or the request
+     *         could not be sent (network down, wrong address, CORS)
      */
-    private async fetchWithin(url: string, timeoutMs: number, init?: RequestInit): Promise<Response> {
+    private async fetchWithin(url: string, timeoutMs?: number, init?: RequestInit): Promise<Response> {
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), timeoutMs);
+        const timer = timeoutMs === undefined ? undefined : setTimeout(() => controller.abort(), timeoutMs);
         try {
             return await fetch(url, { ...init, signal: controller.signal });
         } catch (e) {
-            if (controller.signal.aborted) throw new Error(`${url} did not answer within ${Math.round(timeoutMs / 1000)} s`);
-            throw e;
+            if (controller.signal.aborted) throw new FaustServiceError(url, { kind: "timeout", seconds: Math.round(timeoutMs / 1000) });
+            throw new FaustServiceError(url, { kind: "unreachable" }, e);
         } finally {
             clearTimeout(timer);
         }
+    }
+
+    /** Throws a {@link FaustServiceError} for a response with an error status, keeping its body as detail. */
+    private static checkStatus(url: string, response: Response, body = "") {
+        if (!response.ok) throw new FaustServiceError(url, { kind: "status", status: response.status, statusText: response.statusText, detail: body.trim() });
     }
     /**
      * Fetches the available export targets (platform → architectures) from the
      * Faust service.
      *
      * @param server base URL of the Faust service
-     * @throws if the service responds with a non-OK status, or does not
-     *         answer within the targets time limit
+     * @throws a {@link FaustServiceError} if the service responds with a
+     *         non-OK status, cannot be reached, or does not answer within the
+     *         targets time limit
      */
     async fetchTargets(server: string): Promise<FaustExportTargets> {
-        const response = await this.fetchWithin(`${server}/targets`, this.targetsTimeoutMs);
-        if (!response.ok) throw new Error(`${response.status}: ${response.statusText}`);
+        const url = `${server}/targets`;
+        const response = await this.fetchWithin(url, this.targetsTimeoutMs);
+        ExportService.checkStatus(url, response);
         return response.json();
     }
 
@@ -133,6 +177,10 @@ export class ExportService {
 
     /**
      * Uploads an export file and triggers the matching faustservice target.
+     *
+     * @throws a {@link FaustServiceError} when the service cannot be reached,
+     *         times out on the upload, or answers with an error status, and a
+     *         plain Error with the service's text when it cannot build the target
      */
     async uploadAndPrecompile(options: UploadOptions): Promise<ExportResult> {
         const form = new FormData();
@@ -142,9 +190,10 @@ export class ExportService {
         const target = this.resolveTarget(options.platform, options.arch, options.chaosStratusInstallerForAnyArch);
         const path = `${options.server}/${shaKey}/${options.platform}/${options.arch}`;
         const href = `${path}/${target}`;
-        const precompile = await fetch(`${path}/precompile`);
+        const precompileUrl = `${path}/precompile`;
+        const precompile = await this.fetchWithin(precompileUrl);
         const result = await precompile.text();
-        if (!precompile.ok) throw new Error(`${precompile.status}: ${result}`);
+        ExportService.checkStatus(precompileUrl, precompile, result);
         if (result !== "DONE") throw new Error(result);
         return { shaKey, href, location: precompile.headers.get("Location") || undefined };
     }
@@ -161,9 +210,10 @@ export class ExportService {
 
     /** POSTs the project form to `/filepost` and returns the SHA key body, throwing on a non-OK status. */
     private async postFile(server: string, form: FormData) {
-        const response = await this.fetchWithin(`${server}/filepost`, this.uploadTimeoutMs, { method: "POST", body: form });
+        const url = `${server}/filepost`;
+        const response = await this.fetchWithin(url, this.uploadTimeoutMs, { method: "POST", body: form });
         const text = await response.text();
-        if (!response.ok) throw new Error(`${response.status}: ${text}`);
+        ExportService.checkStatus(url, response, text);
         return text;
     }
 }
