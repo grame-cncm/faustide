@@ -10,6 +10,8 @@ type ExportControllerOptions = {
     getServer: () => string;
     setServer: (server: string) => void;
     saveEditorParams: () => void;
+    /** Asks for the terms of use of the service; resolves false when they are declined. */
+    confirmTerms: () => Promise<boolean>;
     onError?: (error: Error) => void;
 };
 
@@ -28,6 +30,7 @@ export class ExportController {
     private readonly getServer: () => string;
     private readonly setServer: (server: string) => void;
     private readonly saveEditorParams: () => void;
+    private readonly confirmTerms: () => Promise<boolean>;
     private readonly onError: (error: Error) => void;
 
     constructor(options: ExportControllerOptions) {
@@ -38,6 +41,7 @@ export class ExportController {
         this.getServer = options.getServer;
         this.setServer = options.setServer;
         this.saveEditorParams = options.saveEditorParams;
+        this.confirmTerms = options.confirmTerms;
         this.onError = options.onError || (() => undefined);
     }
 
@@ -66,11 +70,13 @@ export class ExportController {
 
     /**
      * Builds the export ZIP, uploads it to faustservice, and updates the modal
-     * with a download link plus QR code.
+     * with a download link plus QR code. Nothing is sent until the terms of use
+     * of the service are accepted.
      *
      * @param download when true, triggers the generated download immediately.
      */
     private async exportProgram(download: boolean) {
+        if (!(await this.confirmTerms())) return;
         this.showExportLoading();
         const name = this.sanitizeName($("#export-name").val() as string);
         try {

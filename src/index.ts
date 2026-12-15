@@ -57,6 +57,7 @@ import { DiagramService } from "./runtime/DiagramService";
 import { AudioEngine } from "./runtime/AudioEngine";
 import { DspRunner } from "./runtime/DspRunner";
 import { ExportService } from "./runtime/ExportService";
+import { TermsOfUseStore } from "./runtime/TermsOfUseStore";
 import { ShareUrlService } from "./runtime/ShareUrlService";
 import { RuntimeSettingsController } from "./runtime/RuntimeSettingsController";
 import { AppRuntimeConfig, DEFAULT_FAUST_SERVICE_URL, detectAudioFeatureSupport } from "./runtime/AppRuntimeConfig";
@@ -82,6 +83,7 @@ import { ProjectFilesController } from "./ui/ProjectFilesController";
 import { ExampleLoaderController } from "./ui/ExampleLoaderController";
 import { ShareModalController } from "./ui/ShareModalController";
 import { ExportController } from "./ui/ExportController";
+import { TermsOfUseController } from "./ui/TermsOfUseController";
 import { DspControlsController } from "./ui/DspControlsController";
 import { FaustUiController } from "./ui/FaustUiController";
 import { UrlParamsController } from "./ui/UrlParamsController";
@@ -152,6 +154,8 @@ $(async () => {
     });
     const diagramService = new DiagramService(faustSvgDiagrams, libFaust.fs());
     const exportService = new ExportService();
+    // Every upload to the compilation service asks for its terms of use first.
+    const termsOfUseController = new TermsOfUseController({ store: new TermsOfUseStore() });
     const shareUrlService = new ShareUrlService();
     const alertController = new AlertController();
     const runtimeSettings = new RuntimeSettingsController(settingsStore, FaustCompiler);
@@ -333,6 +337,7 @@ $(async () => {
         faustCompiler,
         exportService,
         getServer: () => runtimeConfig.getServer(),
+        confirmTerms: () => termsOfUseController.confirm(),
         getMidiController: () => midiController,
         saveDspParams: () => runtimeSettings.saveDspParams(dspParams)
     });
@@ -532,6 +537,7 @@ $(async () => {
     // Add a "Save to disk" button in the file manager header (💾, right: 50px).
     // The original #btn-save (zip download) is left unchanged.
     if (fsAccessAvailable()) saveBrowser.bindSave();
+    termsOfUseController.bind();
     // Do not await — target discovery is a background network call that must
     // not block the rest of startup (Run button, audio device init, etc.).
     new ExportController({
@@ -542,6 +548,7 @@ $(async () => {
         getServer: () => runtimeConfig.getServer(),
         setServer: value => runtimeConfig.setServer(value),
         saveEditorParams: () => runtimeSettings.saveCompileOptions(compileOptions),
+        confirmTerms: () => termsOfUseController.confirm(),
         // The modal explains the failure; the console gets one line, not a stack.
         onError: error => console.warn(`Export targets unavailable: ${error.message}`) // eslint-disable-line no-console
     }).bind();

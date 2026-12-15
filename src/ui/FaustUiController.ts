@@ -16,6 +16,8 @@ type FaustUiControllerOptions = {
     faustCompiler: FaustCompiler;
     exportService: ExportService;
     getServer: () => string;
+    /** Asks for the terms of use of the service; resolves false when they are declined. */
+    confirmTerms: () => Promise<boolean>;
     getMidiController: () => MidiController | undefined;
     saveDspParams: () => void;
 };
@@ -38,6 +40,7 @@ export class FaustUiController {
     private readonly faustCompiler: FaustCompiler;
     private readonly exportService: ExportService;
     private readonly getServer: () => string;
+    private readonly confirmTerms: () => Promise<boolean>;
     private readonly getMidiController: () => MidiController | undefined;
     private readonly saveDspParams: () => void;
 
@@ -51,6 +54,7 @@ export class FaustUiController {
         this.faustCompiler = options.faustCompiler;
         this.exportService = options.exportService;
         this.getServer = options.getServer;
+        this.confirmTerms = options.confirmTerms;
         this.getMidiController = options.getMidiController;
         this.saveDspParams = options.saveDspParams;
     }
@@ -162,9 +166,11 @@ export class FaustUiController {
 
     /**
      * Handles GUI Builder's export request by expanding DSP code and uploading
-     * a single source file through ExportService.
+     * a single source file through ExportService, once the terms of use of the
+     * service are accepted; when they are declined, nothing is sent.
      */
     private async exportFromGuiBuilder(data: { plat?: string; arch?: string }, source: WindowProxy) {
+        if (!(await this.confirmTerms())) return;
         const fileName = this.fileManager.mainFileName;
         const name = this.fileManager.mainFileNameWithoutSuffix;
         const platform = data.plat || "web";

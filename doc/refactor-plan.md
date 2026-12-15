@@ -61,7 +61,7 @@ The refactor split the original runtime responsibilities as follows.
 | Audio graph and DSP execution | `src/runtime/AudioEngine.ts`, `src/runtime/DspRunner.ts`, `src/ui/BrowserAudioEngineBindings.ts` |
 | Static analysis and plot rendering | `src/Analyser.ts`, `src/StaticScope.ts`, `src/scope/FrequencyScale.ts`, `src/scope/static/` |
 | Diagram generation and interaction | `src/runtime/DiagramService.ts`, `src/ui/DiagramController.ts`, `src/ui/DiagramView.ts` |
-| Export and sharing | `src/runtime/ExportService.ts`, `src/runtime/ShareUrlService.ts`, `src/ui/ExportController.ts`, `src/ui/ShareModalController.ts`, `src/ui/UrlParamsController.ts` |
+| Export and sharing | `src/runtime/ExportService.ts`, `src/runtime/ShareUrlService.ts`, `src/runtime/TermsOfUseStore.ts`, `src/ui/ExportController.ts`, `src/ui/ShareModalController.ts`, `src/ui/TermsOfUseController.ts`, `src/ui/UrlParamsController.ts` |
 | UI controls | `src/ui/SettingsPanelController.ts`, `src/ui/PlotController.ts`, `src/ui/MidiController.ts`, `src/ui/AudioInputController.ts`, `src/ui/AudioOutputController.ts`, `src/ui/AudioDeviceController.ts`, `src/ui/RecorderController.ts`, `src/ui/DspControlsController.ts`, `src/ui/FaustUiController.ts` |
 | Layout and startup | `src/ui/PanelToggleView.ts`, `src/ui/ResizablePanelsController.ts`, `src/ui/GlobalShortcutsController.ts`, `src/ui/TooltipController.ts`, `src/ui/ApplicationStartupController.ts`, `src/ui/StartupControlsController.ts` |
 
@@ -89,8 +89,8 @@ The plan above is driven by characterization testing: behavior is locked down wi
 | Layer | Tool | Script | Scope |
 |-------|------|--------|-------|
 | Lint / style | ESLint + Stylelint | `npm test` (`test-eslint`, `test-stylelint`) | static quality gate |
-| Unit / jsdom integration | Vitest | `npm run test:unit` (`:watch`, `test:coverage`) | 90 files, 683 tests |
-| Browser end-to-end | Playwright | `npm run test:e2e` | 90 tests against the built `dist/` |
+| Unit / jsdom integration | Vitest | `npm run test:unit` (`:watch`, `test:coverage`) | 92 files, 695 tests |
+| Browser end-to-end | Playwright | `npm run test:e2e` | 92 tests against the built `dist/` |
 
 ### Unit and integration layer (Vitest)
 

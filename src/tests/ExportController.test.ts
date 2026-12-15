@@ -47,6 +47,7 @@ const bindController = async (overrides: Partial<ConstructorParameters<typeof Ex
         getServer: () => server,
         setServer: vi.fn((value: string) => { server = value; }),
         saveEditorParams: vi.fn(),
+        confirmTerms: vi.fn(async () => true),
         onError: vi.fn(),
         ...overrides
     };
@@ -90,8 +91,7 @@ describe("ExportController", () => {
         $("#export-arch").val("cplusplus");
 
         $("#export-submit").trigger("click");
-        await Promise.resolve();
-        await Promise.resolve();
+        await vi.waitFor(() => expect(options.qrCode.toCanvas).toHaveBeenCalled());
 
         expect(options.exportService.buildProjectZip).toHaveBeenCalledWith({
             name: "badname",
@@ -115,10 +115,22 @@ describe("ExportController", () => {
         $("#a-export-download")[0].click = downloadClick;
 
         $(".btn-def-exp").trigger("click");
-        await Promise.resolve();
-        await Promise.resolve();
+        await vi.waitFor(() => expect(downloadClick).toHaveBeenCalled());
 
         expect(downloadClick).toHaveBeenCalled();
+    });
+
+    it("sends nothing when the terms of use are declined", async () => {
+        const options = await bindController({ confirmTerms: vi.fn(async () => false) });
+
+        $("#export-submit").trigger("click");
+        $(".btn-def-exp").trigger("click");
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        expect(options.confirmTerms).toHaveBeenCalledTimes(2);
+        expect(options.exportService.buildProjectZip).not.toHaveBeenCalled();
+        expect(options.exportService.uploadAndPrecompile).not.toHaveBeenCalled();
+        expect(options.qrCode.toCanvas).not.toHaveBeenCalled();
     });
 
     it("reloads targets when the server changes", async () => {

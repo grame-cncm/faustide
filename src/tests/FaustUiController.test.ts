@@ -60,6 +60,7 @@ const bindController = (overrides: any = {}) => {
             uploadAndPrecompile: vi.fn(async () => ({ href: "https://exported" }))
         },
         getServer: () => "https://service",
+        confirmTerms: vi.fn(async () => true),
         getMidiController: vi.fn(() => ({ handleKeyDown: vi.fn(), handleKeyUp: vi.fn() })),
         saveDspParams: vi.fn(),
         ...overrides.options
@@ -160,6 +161,21 @@ describe("FaustUiController", () => {
             chaosStratusInstallerForAnyArch: true
         });
         expect(source.postMessage).toHaveBeenCalledWith({ type: "exported", href: "https://exported" }, "*");
+    });
+
+    it("sends nothing from GUI Builder when the terms of use are declined", async () => {
+        const source = { postMessage: vi.fn() };
+        const { options } = bindController({ options: { confirmTerms: vi.fn(async () => false) } });
+
+        window.dispatchEvent(new MessageEvent("message", {
+            data: { type: "export", plat: "web", arch: "wap" },
+            source: source as unknown as WindowProxy
+        }));
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        expect(options.confirmTerms).toHaveBeenCalled();
+        expect(options.exportService.buildSourceFile).not.toHaveBeenCalled();
+        expect(options.exportService.uploadAndPrecompile).not.toHaveBeenCalled();
     });
 
     it("closes and destroys the current DSP from the close-tab button", () => {

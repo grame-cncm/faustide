@@ -87,6 +87,7 @@ These tests run the compiled app in a real Chromium browser. They are the **only
 | `diagram.spec.ts` | Faust SVG diagram generation, including the process/effect selector |
 | `examples.spec.ts` | Loading and running bundled examples |
 | `export.spec.ts` | Export to the Faust Service platform; an unreachable or failing service explained in the modal (`page.route` abort and 503), with one console warning and no error |
+| `terms.spec.ts` | Terms of use of the compilation service: nothing uploaded before they are accepted (Decline keeps the export modal open and scrollable), asked once and remembered across a reload, shown for reading only from the export modal's link (`page.route` on `/filepost` and `/precompile`) |
 | `scopes.spec.ts` | Oscilloscope and spectrum analyser views |
 | `panels.spec.ts` | Panel resize behaviour |
 | `files.spec.ts` | File manager operations (add, rename, delete) |

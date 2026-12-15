@@ -614,11 +614,86 @@
 							<span>Download</span>
 							<a id="a-export-download" target="_blank"></a>
 						</button>
+						<p id="export-terms-notice" class="small text-muted mt-3 mb-0">
+							Your code is sent to the compilation server, which keeps it in a cache of recent
+							compilations: do not export code whose confidentiality matters to you.
+							<a href="#" class="terms-of-use-link">Terms of use</a>
+						</p>
 					</div>
 					<div class="modal-footer">
 						<canvas id="qr-code" width="200px" height="200px"></canvas>
 						<div id="export-error" class="alert alert-danger" role="alert">
 							Export error
+						</div>
+					</div>
+				</div>
+			</div>
+		</div>
+		<div id="modal-terms" class="modal fade" tabindex="-1" role="dialog" aria-labelledby="faust-terms-label"
+			aria-hidden="true">
+			<div class="modal-dialog modal-lg modal-dialog-scrollable" role="document">
+				<div class="modal-content">
+					<div class="modal-header">
+						<h5 class="modal-title" id="faust-terms-label">Terms of use — Faust online compilation service</h5>
+						<button type="button" class="close" data-dismiss="modal" aria-label="Close">
+							<span aria-hidden="true">&times;</span>
+						</button>
+					</div>
+					<div class="modal-body small">
+						<p>The Faust online compilation service (faustservice.inria.fr) is provided free of charge by
+							GRAME and Inria, for research, teaching and artistic creation. It is offered as is, without
+							any guarantee.</p>
+						<p><strong>Confidentiality.</strong> The Faust code you send, and the files generated from it,
+							are stored on the server in a cache of recent compilations. They stay there until newer
+							compilations push them out. While in the cache, they can be retrieved by anyone who knows or
+							can compute their identifier, and they can be read by the administrators of the service.
+							<strong>Do not send code whose confidentiality matters to you.</strong> To compile such
+							code, use the Faust compiler and the faust2… scripts on your own machine.</p>
+						<p><strong>Availability.</strong> The service may be interrupted at any time, without notice,
+							for maintenance, for security reasons or by decision of the hosting network. It is
+							restarted regularly. No availability, response time or continuity of service is
+							guaranteed.</p>
+						<p><strong>Results.</strong> Generated code and binaries are provided without any warranty of
+							correctness or fitness for a particular purpose. You use them at your own risk.</p>
+						<p><strong>Logs.</strong> For security purposes, the address and time of each request are
+							recorded and kept for six months.</p>
+						<p><strong>Acceptable use.</strong> The service is intended for compiling Faust programs. Any
+							attempt to use it for other purposes, to overload it or to access data that is not yours is
+							forbidden.</p>
+						<hr />
+						<h6 lang="fr">Conditions d'utilisation — service de compilation Faust en ligne</h6>
+						<div lang="fr">
+							<p>Le service de compilation Faust en ligne (faustservice.inria.fr) est mis gratuitement à
+								disposition par le GRAME et Inria, pour la recherche, l'enseignement et la création
+								artistique. Il est fourni tel quel, sans aucune garantie.</p>
+							<p><strong>Confidentialité.</strong> Le code Faust que vous envoyez et les fichiers produits
+								à partir de lui sont conservés sur le serveur, dans un cache des compilations récentes.
+								Ils y restent jusqu'à ce que des compilations plus récentes les remplacent. Tant qu'ils
+								sont en cache, toute personne qui connaît ou peut calculer leur identifiant peut les
+								récupérer, et les administrateurs du service peuvent les lire. <strong>N'envoyez pas de
+									code dont la confidentialité vous importe.</strong> Pour compiler un tel code,
+								utilisez le compilateur Faust et les scripts faust2… sur votre propre machine.</p>
+							<p><strong>Disponibilité.</strong> Le service peut être interrompu à tout moment, sans
+								préavis, pour maintenance, pour des raisons de sécurité ou par décision du réseau qui
+								l'héberge. Il est redémarré régulièrement. Aucune disponibilité, aucun délai de réponse
+								ni aucune continuité de service ne sont garantis.</p>
+							<p><strong>Résultats.</strong> Le code et les binaires produits sont fournis sans garantie
+								d'exactitude ni d'adéquation à un usage particulier. Vous les utilisez sous votre propre
+								responsabilité.</p>
+							<p><strong>Journaux.</strong> Pour des raisons de sécurité, l'adresse et l'heure de chaque
+								requête sont enregistrées et conservées six mois.</p>
+							<p><strong>Usage.</strong> Le service est destiné à la compilation de programmes Faust.
+								Toute tentative de l'utiliser à d'autres fins, de le surcharger ou d'accéder à des
+								données qui ne sont pas les vôtres est interdite.</p>
+						</div>
+					</div>
+					<div class="modal-footer">
+						<div id="terms-asking">
+							<button id="terms-decline" type="button" class="btn btn-outline-secondary">Decline</button>
+							<button id="terms-accept" type="button" class="btn btn-primary">Accept and send</button>
+						</div>
+						<div id="terms-reading">
+							<button type="button" class="btn btn-outline-secondary" data-dismiss="modal">Close</button>
 						</div>
 					</div>
 				</div>
