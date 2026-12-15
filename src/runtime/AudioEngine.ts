@@ -29,6 +29,7 @@ type AudioEngineOptions = {
     mediaElementProvider?: () => HTMLMediaElement | null;
     unlockTarget?: UnlockTarget;
     onStateChange?: (state: AudioContextState) => void;
+    getOutputDevice?: () => string | undefined;
 };
 
 /**
@@ -46,6 +47,7 @@ export class AudioEngine {
     mediaElementProvider: () => HTMLMediaElement | null;
     unlockTarget?: UnlockTarget;
     onStateChange: (state: AudioContextState) => void;
+    getOutputDevice: () => string | undefined;
 
     constructor(options: AudioEngineOptions) {
         this.env = options.env;
@@ -54,19 +56,23 @@ export class AudioEngine {
         this.mediaElementProvider = options.mediaElementProvider || (() => null);
         this.unlockTarget = options.unlockTarget;
         this.onStateChange = options.onStateChange || (() => undefined);
+        this.getOutputDevice = options.getOutputDevice || (() => undefined);
     }
 
     /**
      * Ensures the audio context and base graph exist, optionally creating a
      * cached input source for a media element (`-1`) or a real audio input
-     * device. The method is idempotent for the same environment.
+     * device. The method is idempotent for the same environment. A new
+     * context is moved to the output device saved from an earlier session.
      */
     async initialize(deviceId?: string) {
-        if (!this.env.audioCtx) this.createAudioContext();
+        const created = !this.env.audioCtx;
+        if (created) this.createAudioContext();
         if (this.env.audioCtx.state !== "running") this.env.audioCtx.resume();
         await this.ensureInput(deviceId);
         this.ensureInputGraph();
         this.ensureDestination();
+        if (created) await this.restoreOutputDevice();
         return this.env;
     }
 
@@ -82,6 +88,17 @@ export class AudioEngine {
         await (this.env.audioCtx as SinkSelectableAudioContext).setSinkId(deviceId);
         const destination = this.env.destination as AudioDestinationNode;
         destination.channelCount = destination.maxChannelCount;
+    }
+
+    /**
+     * Sends a new context to the output device given by `getOutputDevice`.
+     * Skipped where the browser cannot pick a device; a device it refuses
+     * (unplugged, or listed without permission) leaves the default device.
+     */
+    private async restoreOutputDevice() {
+        const deviceId = this.getOutputDevice();
+        if (!deviceId || !("setSinkId" in this.env.audioCtx)) return;
+        await this.setOutputDevice(deviceId).catch((): undefined => undefined);
     }
 
     /**

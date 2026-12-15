@@ -215,6 +215,7 @@ $(async () => {
      */
     const audioEngine = new AudioEngine({
         env: audioEnv,
+        getOutputDevice: () => compileOptions.outputDevice,
         ...browserAudioEngineBindings.createOptions()
     });
     const initializeAudioContext = (deviceId?: string) => audioEngine.initialize(deviceId);
@@ -577,13 +578,18 @@ $(async () => {
         setOutputDevice: deviceId => audioEngine.setOutputDevice(deviceId),
         initAnalysersUI: () => analyserScopeController.initialize(),
         setRecorderSampleRate: (sampleRate) => { faustEnv.recorder.sampleRate = sampleRate; },
-        showError: error => alertController.show(error)
+        showError: error => alertController.show(error),
+        saveOutputDevice: (deviceId) => {
+            compileOptions.outputDevice = deviceId;
+            runtimeSettings.saveCompileOptions(compileOptions);
+        }
     }).bind();
     await new AudioDeviceController({
         mediaDevices: navigator.mediaDevices,
         permissions: navigator.permissions,
         getSupportOutputDeviceSelection: () => runtimeConfig.getSupportOutputDeviceSelection(),
-        setSupportOutputDeviceSelection: supported => runtimeConfig.setSupportOutputDeviceSelection(supported)
+        setSupportOutputDeviceSelection: supported => runtimeConfig.setSupportOutputDeviceSelection(supported),
+        getPreferredOutputDevice: () => compileOptions.outputDevice
     }).bind();
     faustUiController.refreshDspUI();
     dspControlsController.bind();

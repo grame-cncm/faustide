@@ -47,6 +47,8 @@ export type FaustEditorCompileOptions = {
     guiBuilderUrl: string;
     exportPlatform: string;
     exportArch: string;
+    /** Output device id picked by the user, restored when the audio context is created. */
+    outputDevice?: string;
 };
 
 /**

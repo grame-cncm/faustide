@@ -115,6 +115,65 @@ describe("AudioEngine", () => {
         expect(context.destination.channelCount).toBe(8);
     });
 
+    const createSinkEngine = async (savedDevice: string | undefined, setSinkId?: (sinkId: string) => Promise<void>) => {
+        const { AudioEngine } = await import("../runtime/AudioEngine");
+        const env: Record<string, unknown> = {
+            dspConnectedToInput: false,
+            dspConnectedToOutput: false,
+            inputEnabled: false,
+            outputEnabled: false
+        };
+        const context = new AudioContextMock();
+        if (setSinkId) Object.assign(context, { setSinkId });
+        (window as any).AudioContext = vi.fn(function AudioContext() {
+            return context;
+        });
+        (window as any).webkitAudioContext = undefined;
+        const engine = new AudioEngine({
+            env: env as any,
+            gainContainer: document.createElement("div"),
+            getOutputDevice: () => savedDevice
+        });
+        return { engine, env, context };
+    };
+
+    it("moves a new context to the saved output device once the destination is set up", async () => {
+        const destinations: unknown[] = [];
+        const setSinkId = vi.fn(async () => {
+            destinations.push(env.destination);
+            context.destination.maxChannelCount = 8;
+        });
+        const { engine, env, context } = await createSinkEngine("usb-interface", setSinkId);
+
+        await engine.initialize();
+        await engine.initialize();
+
+        expect(setSinkId).toHaveBeenCalledTimes(1);
+        expect(setSinkId).toHaveBeenCalledWith("usb-interface");
+        expect(destinations).toEqual([context.destination]);
+        expect(context.destination.channelCount).toBe(8);
+    });
+
+    it("stays on the default device when the saved one is refused", async () => {
+        const setSinkId = vi.fn(async () => {
+            throw new DOMException("Requested device not found", "NotFoundError");
+        });
+        const { engine, env } = await createSinkEngine("unplugged", setSinkId);
+
+        await expect(engine.initialize()).resolves.toBe(env);
+        expect(setSinkId).toHaveBeenCalledWith("unplugged");
+    });
+
+    it("does not pick a device without a saved one or without setSinkId", async () => {
+        const setSinkId = vi.fn(async () => undefined);
+        const { engine } = await createSinkEngine(undefined, setSinkId);
+        await engine.initialize();
+        expect(setSinkId).not.toHaveBeenCalled();
+
+        const { engine: unsupported } = await createSinkEngine("usb-interface");
+        await expect(unsupported.initialize()).resolves.toBeDefined();
+    });
+
     it("caches media element and device input sources", async () => {
         const { AudioEngine } = await import("../runtime/AudioEngine");
         const env = {

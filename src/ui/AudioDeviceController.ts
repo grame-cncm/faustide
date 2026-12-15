@@ -3,6 +3,7 @@ type AudioDeviceControllerOptions = {
     permissions?: Pick<Permissions, "query">;
     getSupportOutputDeviceSelection: () => boolean;
     setSupportOutputDeviceSelection: (supported: boolean) => void;
+    getPreferredOutputDevice?: () => string | undefined;
 };
 
 /**
@@ -19,6 +20,7 @@ export class AudioDeviceController {
     private readonly permissions?: Pick<Permissions, "query">;
     private readonly getSupportOutputDeviceSelection: () => boolean;
     private readonly setSupportOutputDeviceSelection: (supported: boolean) => void;
+    private readonly getPreferredOutputDevice: () => string | undefined;
     /** Whether the browser can pick an output device at all, read once at bind. */
     private browserSupportsOutputSelection = false;
 
@@ -27,6 +29,7 @@ export class AudioDeviceController {
         this.permissions = options.permissions;
         this.getSupportOutputDeviceSelection = options.getSupportOutputDeviceSelection;
         this.setSupportOutputDeviceSelection = options.setSupportOutputDeviceSelection;
+        this.getPreferredOutputDevice = options.getPreferredOutputDevice || (() => undefined);
     }
 
     /**
@@ -114,6 +117,8 @@ export class AudioDeviceController {
 
     /**
      * Adds newly discovered input/output devices without duplicating options.
+     * The output device saved from an earlier session is selected when it
+     * appears, as the audio context is moved to it when created.
      */
     private appendDevices(devices: MediaDeviceInfo[], $selectInput: JQuery<HTMLElement>, $selectOutput?: JQuery<HTMLElement>) {
         devices.forEach((device) => {
@@ -124,7 +129,8 @@ export class AudioDeviceController {
             }
             if (this.getSupportOutputDeviceSelection() && device.kind === "audiooutput") {
                 if ($selectOutput.children("option").filter((_, el) => (el as HTMLOptionElement).value === device.deviceId).length) return;
-                $selectOutput.append(new Option(device.label || device.deviceId, device.deviceId));
+                const preferred = device.deviceId === this.getPreferredOutputDevice();
+                $selectOutput.append(new Option(device.label || device.deviceId, device.deviceId, preferred, preferred));
             }
         });
     }

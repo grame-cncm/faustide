@@ -9,6 +9,7 @@ type AudioOutputControllerOptions = {
     initAnalysersUI: () => void;
     setRecorderSampleRate: (sampleRate: number) => void;
     showError: (message: string) => void;
+    saveOutputDevice: (deviceId: string) => void;
 };
 
 /**
@@ -27,6 +28,7 @@ export class AudioOutputController {
     private readonly initAnalysersUI: () => void;
     private readonly setRecorderSampleRate: (sampleRate: number) => void;
     private readonly showError: (message: string) => void;
+    private readonly saveOutputDevice: (deviceId: string) => void;
 
     constructor(options: AudioOutputControllerOptions) {
         this.audioEnv = options.audioEnv;
@@ -37,6 +39,7 @@ export class AudioOutputController {
         this.initAnalysersUI = options.initAnalysersUI;
         this.setRecorderSampleRate = options.setRecorderSampleRate;
         this.showError = options.showError;
+        this.saveOutputDevice = options.saveOutputDevice;
     }
 
     /**
@@ -52,8 +55,9 @@ export class AudioOutputController {
 
     /**
      * Sends the output to the selected device when the browser supports
-     * `AudioContext.setSinkId`. A device the browser refuses is reported, and
-     * the selector goes back to the device the output still plays on.
+     * `AudioContext.setSinkId`, and saves it for the next session. A device
+     * the browser refuses is reported, and the selector goes back to the
+     * device the output still plays on.
      */
     private async selectOutputDevice(id: string) {
         if (!this.getSupportOutputDeviceSelection()) return;
@@ -61,6 +65,7 @@ export class AudioOutputController {
         this.setRecorderSampleRate(this.audioEnv.audioCtx.sampleRate);
         try {
             await this.setOutputDevice(id);
+            this.saveOutputDevice(id);
         } catch (e) {
             this.showError(`Cannot play on this output device: ${(e as Error).message}`);
             this.showCurrentDevice();

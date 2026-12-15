@@ -29,7 +29,8 @@ describe("AudioOutputController", () => {
             setOutputDevice,
             initAnalysersUI: vi.fn(),
             setRecorderSampleRate: vi.fn(),
-            showError: vi.fn()
+            showError: vi.fn(),
+            saveOutputDevice: vi.fn()
         }).bind();
 
         $("#select-audio-output").val("speaker").trigger("change");
@@ -54,7 +55,8 @@ describe("AudioOutputController", () => {
             setOutputDevice,
             initAnalysersUI: vi.fn(),
             setRecorderSampleRate: vi.fn(),
-            showError: vi.fn()
+            showError: vi.fn(),
+            saveOutputDevice: vi.fn()
         };
         new AudioOutputController(options).bind();
         return options;
@@ -76,6 +78,7 @@ describe("AudioOutputController", () => {
         expect(options.initAudioCtx).toHaveBeenCalled();
         expect(options.setRecorderSampleRate).toHaveBeenCalledWith(48000);
         expect(options.showError).not.toHaveBeenCalled();
+        expect(options.saveOutputDevice).toHaveBeenCalledWith("speaker");
     });
 
     it("reports a device the browser refuses", async () => {
@@ -97,6 +100,7 @@ describe("AudioOutputController", () => {
 
         await vi.waitFor(() => expect(options.showError).toHaveBeenCalled());
         expect($("#select-audio-output").val()).toBe("-1");
+        expect(options.saveOutputDevice).not.toHaveBeenCalled();
     });
 
     it("puts the selector back on the device in use after a refusal", async () => {
@@ -128,7 +132,8 @@ describe("AudioOutputController", () => {
             setOutputDevice: vi.fn(async () => undefined),
             initAnalysersUI: vi.fn(),
             setRecorderSampleRate: vi.fn(),
-            showError: vi.fn()
+            showError: vi.fn(),
+            saveOutputDevice: vi.fn()
         }).bind();
 
         $(".btn-dac").trigger("click");
@@ -162,7 +167,8 @@ describe("AudioOutputController", () => {
             setOutputDevice: vi.fn(async () => undefined),
             initAnalysersUI,
             setRecorderSampleRate: vi.fn(),
-            showError: vi.fn()
+            showError: vi.fn(),
+            saveOutputDevice: vi.fn()
         }).bind();
 
         $(".btn-dac").trigger("click");
@@ -197,7 +203,8 @@ describe("AudioOutputController", () => {
             setOutputDevice: vi.fn(async () => undefined),
             initAnalysersUI,
             setRecorderSampleRate: vi.fn(),
-            showError: vi.fn()
+            showError: vi.fn(),
+            saveOutputDevice: vi.fn()
         }).bind();
 
         $(".btn-dac").trigger("click");

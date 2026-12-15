@@ -174,6 +174,24 @@ describe("AudioDeviceController", () => {
         expect($("#select-audio-output option[value=speaker]").text()).toBe("Speaker");
     });
 
+    it("selects the output device saved from an earlier session when it is listed", async () => {
+        await new AudioDeviceController({
+            mediaDevices: {
+                getUserMedia: vi.fn(async () => ({})),
+                enumerateDevices: vi.fn(async () => [
+                    device("default", "audiooutput", "Default"),
+                    device("speaker", "audiooutput", "Speaker")
+                ]),
+                ondevicechange: null
+            } as any,
+            getSupportOutputDeviceSelection: () => true,
+            setSupportOutputDeviceSelection: vi.fn(),
+            getPreferredOutputDevice: () => "speaker"
+        }).bind();
+
+        expect($("#select-audio-output").val()).toBe("speaker");
+    });
+
     it("refreshes options on device changes", async () => {
         const changeHandler = vi.fn();
         $("#select-audio-input").append(new Option("Old", "old"));

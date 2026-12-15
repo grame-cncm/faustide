@@ -45,6 +45,23 @@ test.describe("Output device selection", () => {
         await expect(page.locator("#alert-faust-code")).toBeHidden();
     });
 
+    test("keeps the picked device after a reload", async ({ page }) => {
+        await stubOutputDevices(page, true);
+        await openApp(page);
+        await outputSelect(page).selectOption("usb-interface");
+        await expect.poll(() => page.evaluate(() => (window as SinkWindow).sinkIds)).toEqual(["usb-interface"]);
+        expect(await page.evaluate(() => JSON.parse(localStorage.getItem("faust_editor_params")).outputDevice)).toBe("usb-interface");
+
+        await page.reload();
+        await page.waitForFunction(() => Boolean(window.faustEnv?.uiEnv?.fileManager));
+
+        await expect(outputSelect(page)).toHaveValue("usb-interface");
+        // The new audio context goes to the saved device as soon as it is created.
+        await setEditorCode(page, "import(\"stdfaust.lib\");\nprocess = os.osc(440) <: _, _;");
+        await runDsp(page);
+        await expect.poll(() => page.evaluate(() => (window as SinkWindow).sinkIds)).toEqual(["usb-interface"]);
+    });
+
     test("reports a device the browser refuses and stays on the current one", async ({ page }) => {
         // The real setSinkId does not know the stubbed id and rejects it.
         await stubOutputDevices(page);
