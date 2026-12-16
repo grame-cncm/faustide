@@ -14,6 +14,7 @@ import { createRealtimeScopeControls } from "./scope/realtime/RealtimeScopeContr
 import { createAnalyserFrameBuffers } from "./scope/realtime/AnalyserFrameReader";
 import { routeScopeChannel } from "./scope/realtime/ScopeChannelRouter";
 import { drawRealtimeScopePause, runRealtimeScopeDrawLoop } from "./scope/realtime/ScopeDrawLoop";
+import type { OscilloscopeYRangePreset } from "./scope/OscilloscopeRange";
 
 type TOptions = {
     audioCtx: AudioContext;
@@ -50,17 +51,29 @@ export class Scope {
     readonly analyser: AnalyserNode;
     splitter: ChannelSplitterNode;
     private _channel = 0;
-    channels: number;
+    private _channels = 1;
+    private _multiChannel = false;
+    channelAnalysers: AnalyserNode[] = [];
+    channelBuffers: Float32Array[] = [];
+    channelByteBuffers: Uint8Array[] = [];
     container: HTMLDivElement;
     canvas: HTMLCanvasElement;
     btnSwitch: HTMLButtonElement;
     btnSize: HTMLButtonElement;
     btnCh: HTMLButtonElement;
+    btnMultiCh: HTMLButtonElement;
+    selectYRange: HTMLSelectElement;
+    divYRangeCustom: HTMLDivElement;
+    inputYMin: HTMLInputElement;
+    inputYMax: HTMLInputElement;
     iSwitch: HTMLElement;
     type = TScopeType.Oscilloscope;
     private _zoom = 1;
     private _zoomOffset = 0;
     private _size = 2048;
+    private _yRangePreset: OscilloscopeYRangePreset = "-1,1";
+    private _yMin = -1;
+    private _yMax = 1;
     t: Float32Array;
     ti: Uint8Array;
     f: Float32Array;
@@ -69,8 +82,8 @@ export class Scope {
     // Compatibility wrappers: the real implementations live in
     // src/scope/realtime/RealtimeScopeRenderer. Kept as static methods because
     // the draw loop and tests reference them through the class.
-    static drawOscilloscope(ctx: CanvasRenderingContext2D, w: number, h: number, d: Float32Array, freq: number, sr: number, zoom: number, zoomOffset: number) {
-        drawRealtimeOscilloscope(ctx, w, h, d, freq, sr, zoom, zoomOffset);
+    static drawOscilloscope(ctx: CanvasRenderingContext2D, w: number, h: number, d: Float32Array | Float32Array[], freq: number, sr: number, zoom: number, zoomOffset: number, yMin = -1, yMax = 1) {
+        drawRealtimeOscilloscope(ctx, w, h, d, freq, sr, zoom, zoomOffset, yMin, yMax);
     }
     static drawSpectroscope(ctx: CanvasRenderingContext2D, w: number, h: number, d: Float32Array, zoom: number, zoomOffset: number) {
         drawRealtimeSpectroscope(ctx, w, h, d, zoom, zoomOffset);
@@ -103,6 +116,7 @@ export class Scope {
         Object.assign(this, createAnalyserFrameBuffers(this.analyser));
         this.getChildren();
         this.bind();
+        this.updateOscilloscopeControls();
         if (!window.AudioWorklet) this.paused = true;
         else if (typeof options.paused === "undefined") this.paused = false;
     }
@@ -117,6 +131,7 @@ export class Scope {
             this.zoomOffset = 0;
             this.type = (this.type + 1) % (this.drawSpectrogram ? 3 : 2);
             this.iSwitch.className = Scope.getIconClassName(this.type);
+            this.updateOscilloscopeControls();
         });
         this.btnSize.addEventListener("click", () => {
             this.zoom = 1;
@@ -125,6 +140,18 @@ export class Scope {
         });
         this.btnCh.addEventListener("click", () => {
             this.channel = (this.channel + 1) % this.channels;
+        });
+        this.btnMultiCh.addEventListener("click", () => {
+            this.multiChannel = !this.multiChannel;
+        });
+        this.selectYRange.addEventListener("change", () => {
+            this.yRangePreset = this.selectYRange.value as OscilloscopeYRangePreset;
+        });
+        this.inputYMin.addEventListener("change", () => {
+            this.yMin = this.inputYMin.valueAsNumber;
+        });
+        this.inputYMax.addEventListener("change", () => {
+            this.yMax = this.inputYMax.valueAsNumber;
         });
         this.canvas.addEventListener("click", () => {
             this.paused = !this.paused;
@@ -162,6 +189,7 @@ export class Scope {
     set size(sizeIn: number) {
         this.analyser.fftSize = sizeIn;
         Object.assign(this, createAnalyserFrameBuffers(this.analyser));
+        if (this._multiChannel) this.syncChannelAnalysers();
         this.btnSize.innerText = sizeIn.toString() + " samps";
         this._size = sizeIn;
     }
@@ -209,6 +237,118 @@ export class Scope {
         if (typeof routedChannel !== "number") return;
         this._channel = routedChannel;
         this.btnCh.innerText = "ch " + (this._channel + 1).toString();
+    }
+    get channels() {
+        return this._channels;
+    }
+    set channels(channelsIn: number) {
+        this._channels = Math.max(1, channelsIn || 1);
+        if (this._channels <= 1 && this._multiChannel) this._multiChannel = false;
+        if (this._multiChannel) this.syncChannelAnalysers();
+        if (this.btnMultiCh) this.updateOscilloscopeControls();
+    }
+    /** Whether all channels are overlaid simultaneously in oscilloscope mode. */
+    get multiChannel() {
+        return this._multiChannel;
+    }
+    set multiChannel(enabled: boolean) {
+        const next = Boolean(enabled) && this._channels > 1;
+        this._multiChannel = next;
+        if (next) this.syncChannelAnalysers();
+        else this.releaseChannelAnalysers();
+        this.updateOscilloscopeControls();
+    }
+    /** Active Y-range preset (`"-1,1"`, `"0,1"`, or `"custom"`). */
+    get yRangePreset() {
+        return this._yRangePreset;
+    }
+    set yRangePreset(preset: OscilloscopeYRangePreset) {
+        this._yRangePreset = preset;
+        if (this.selectYRange) this.selectYRange.value = preset;
+        if (preset === "-1,1") {
+            this._yMin = -1;
+            this._yMax = 1;
+        } else if (preset === "0,1") {
+            this._yMin = 0;
+            this._yMax = 1;
+        }
+        if (this.inputYMin) this.inputYMin.value = `${this._yMin}`;
+        if (this.inputYMax) this.inputYMax.value = `${this._yMax}`;
+        this.updateOscilloscopeControls();
+    }
+    get yMin() {
+        return this._yMin;
+    }
+    set yMin(value: number) {
+        if (!Number.isFinite(value) || value >= this._yMax) {
+            if (this.inputYMin) this.inputYMin.value = `${this._yMin}`;
+            return;
+        }
+        this._yMin = value;
+        if (this.inputYMin) this.inputYMin.value = `${value}`;
+    }
+    get yMax() {
+        return this._yMax;
+    }
+    set yMax(value: number) {
+        if (!Number.isFinite(value) || value <= this._yMin) {
+            if (this.inputYMax) this.inputYMax.value = `${this._yMax}`;
+            return;
+        }
+        this._yMax = value;
+        if (this.inputYMax) this.inputYMax.value = `${value}`;
+    }
+    private updateOscilloscopeControls() {
+        if (!this.btnMultiCh || !this.selectYRange || !this.divYRangeCustom) return;
+        const isOsc = this.type === TScopeType.Oscilloscope;
+        const canMulti = isOsc && this._channels > 1;
+        this.btnMultiCh.style.display = canMulti ? "" : "none";
+        this.btnMultiCh.classList.toggle("active", this._multiChannel);
+        this.btnCh.style.display = this._multiChannel && canMulti ? "none" : "";
+        this.selectYRange.style.display = isOsc ? "" : "none";
+        this.divYRangeCustom.style.display = isOsc && this._yRangePreset === "custom" ? "" : "none";
+    }
+    private syncChannelAnalysers() {
+        const count = this._channels;
+        const fftSize = this.analyser.fftSize;
+        const nextAnalysers: AnalyserNode[] = [];
+        const nextBuffers: Float32Array[] = [];
+        const nextByteBuffers: Uint8Array[] = [];
+        for (let ch = 0; ch < count; ch++) {
+            let chAnalyser = this.channelAnalysers[ch];
+            if (!chAnalyser) {
+                if (ch === this._channel) {
+                    chAnalyser = this.analyser;
+                } else if (typeof this.audioCtx?.createAnalyser === "function") {
+                    chAnalyser = this.audioCtx.createAnalyser();
+                    try {
+                        this.splitter.connect(chAnalyser, ch, 0);
+                    } catch {} // eslint-disable-line no-empty
+                } else {
+                    chAnalyser = this.analyser;
+                }
+            }
+            chAnalyser.fftSize = fftSize;
+            nextAnalysers.push(chAnalyser);
+            nextBuffers.push(new Float32Array(fftSize));
+            nextByteBuffers.push(new Uint8Array(fftSize));
+        }
+        this.channelAnalysers = nextAnalysers;
+        this.channelBuffers = nextBuffers;
+        this.channelByteBuffers = nextByteBuffers;
+    }
+    private releaseChannelAnalysers() {
+        for (let ch = 0; ch < this.channelAnalysers.length; ch++) {
+            const chAnalyser = this.channelAnalysers[ch];
+            if (chAnalyser && chAnalyser !== this.analyser) {
+                try {
+                    this.splitter.disconnect(chAnalyser, ch, 0);
+                } catch {} // eslint-disable-line no-empty
+            }
+        }
+        this.channelAnalysers = [];
+        this.channelBuffers = [];
+        this.channelByteBuffers = [];
     }
     /** Horizontal zoom factor, clamped to [1, 16]; re-clamps the offset on change. */
     get zoom() {

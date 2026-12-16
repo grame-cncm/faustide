@@ -4,12 +4,13 @@
  * Extracted from StaticScope.
  */
 import type { TDrawOptions, TWaveformSelection } from "./StaticScopeTypes";
-import { StaticScopeMode } from "../ScopeModes";
+import { FrequencyScaleMode, MagnitudeScaleMode, StaticScopeMode } from "../ScopeModes";
 import { wrap } from "../../utils";
 import {
     STATIC_SCOPE_BOTTOM_MARGIN,
     STATIC_SCOPE_LEFT_MARGIN
 } from "./StaticScopeLayout";
+import { getOscilloscopeChannelColor, resolveOscilloscopeYRange } from "../OscilloscopeRange";
 
 type StatsToDraw = {
     x?: number;
@@ -34,7 +35,13 @@ type TimeDomainRendererDependencies = {
         stabilizationOffset: number,
         verticalScaleFactor: number,
         drawOptions: TDrawOptions,
-        mode: StaticScopeMode
+        mode: StaticScopeMode,
+        freqScaleMode?: FrequencyScaleMode,
+        magnitudeScaleMode?: MagnitudeScaleMode,
+        magnitudeDbMin?: number,
+        magnitudeDbMax?: number,
+        oscilloscopeYMin?: number,
+        oscilloscopeYMax?: number
     ) => [number, EventPayload[]][];
     /** Draws one event marker returned by `drawGrid`. */
     drawEvent: (ctx: CanvasRenderingContext2D, canvasWidth: number, canvasHeight: number, x: number, eventData: EventPayload[]) => void;
@@ -267,7 +274,9 @@ export const drawStaticOscilloscope = (
     horizontalZoomOffset: number,
     verticalZoom: number,
     cursor?: { x: number; y: number },
-    selection?: TWaveformSelection
+    selection?: TWaveformSelection,
+    oscilloscopeYMin?: number,
+    oscilloscopeYMax?: number
 ) => {
     dependencies.drawBackground(ctx, canvasWidth, canvasHeight);
     if (!drawOptions) return;
@@ -276,12 +285,45 @@ export const drawStaticOscilloscope = (
 
     const bufferLength = timeDomainData[0].length;
     const { minSampleValue, maxSampleValue } = getTimeDomainRange(timeDomainData);
+    const hasCustomRange = typeof oscilloscopeYMin === "number" && typeof oscilloscopeYMax === "number";
     const verticalScaleFactor = Math.max(1, Math.abs(minSampleValue), Math.abs(maxSampleValue)) * verticalZoom;
+    const yRange = hasCustomRange
+        ? resolveOscilloscopeYRange(oscilloscopeYMin, oscilloscopeYMax, verticalZoom)
+        : { min: -verticalScaleFactor, max: verticalScaleFactor };
+    const ySpan = yRange.max - yRange.min;
     const { drawStartIndex, drawEndIndex, stabilizationOffset } = calculateTimeDomainWindow(drawOptions, minSampleValue, maxSampleValue, horizontalZoom, horizontalZoomOffset);
 
     const leftMargin = STATIC_SCOPE_LEFT_MARGIN;
     const bottomMargin = STATIC_SCOPE_BOTTOM_MARGIN;
-    const eventsToDraw = dependencies.drawGrid(ctx, canvasWidth, canvasHeight, drawStartIndex - stabilizationOffset, drawEndIndex - stabilizationOffset, stabilizationOffset, verticalScaleFactor, drawOptions, StaticScopeMode.Oscilloscope);
+    const eventsToDraw = hasCustomRange
+        ? dependencies.drawGrid(
+            ctx,
+            canvasWidth,
+            canvasHeight,
+            drawStartIndex - stabilizationOffset,
+            drawEndIndex - stabilizationOffset,
+            stabilizationOffset,
+            verticalScaleFactor,
+            drawOptions,
+            StaticScopeMode.Oscilloscope,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            yRange.min,
+            yRange.max
+        )
+        : dependencies.drawGrid(
+            ctx,
+            canvasWidth,
+            canvasHeight,
+            drawStartIndex - stabilizationOffset,
+            drawEndIndex - stabilizationOffset,
+            stabilizationOffset,
+            verticalScaleFactor,
+            drawOptions,
+            StaticScopeMode.Oscilloscope
+        );
     const pixelsPerSample = (canvasWidth - leftMargin) / (drawEndIndex - drawStartIndex - 1);
     const horizontalDrawStep = Math.max(1, Math.round(1 / pixelsPerSample));
 
@@ -289,7 +331,7 @@ export const drawStaticOscilloscope = (
     ctx.lineJoin = "round";
     for (let channelIndex = 0; channelIndex < timeDomainData.length; channelIndex++) {
         ctx.beginPath();
-        ctx.strokeStyle = timeDomainData.length === 1 ? "white" : `hsl(${channelIndex * 60}, 100%, 85%)`;
+        ctx.strokeStyle = getOscilloscopeChannelColor(channelIndex, timeDomainData.length);
         let maxInStep: number;
         let minInStep: number;
 
@@ -309,13 +351,13 @@ export const drawStaticOscilloscope = (
             if (stepCounter !== horizontalDrawStep - 1) continue;
 
             const x = (sampleIndex - drawStartIndex) * pixelsPerSample + leftMargin;
-            let y = (canvasHeight - bottomMargin) * (0.5 - maxInStep / verticalScaleFactor * 0.5);
+            let y = (canvasHeight - bottomMargin) * (1 - (maxInStep - yRange.min) / ySpan);
 
             if (sampleIndex === drawStartIndex) ctx.moveTo(x, y);
             else ctx.lineTo(x, y);
 
             if (minInStep !== maxInStep) {
-                y = (canvasHeight - bottomMargin) * (0.5 - minInStep / verticalScaleFactor * 0.5);
+                y = (canvasHeight - bottomMargin) * (1 - (minInStep - yRange.min) / ySpan);
                 ctx.lineTo(x, y);
             }
         }

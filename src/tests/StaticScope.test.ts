@@ -338,4 +338,35 @@ describe("StaticScope instance behavior", () => {
         expect(setData).toHaveBeenCalledWith("text/csv", expected);
         expect(copyEvent.defaultPrevented).toBe(true);
     });
+
+    it("applies oscilloscope Y-range presets and validates custom limits", () => {
+        const { container } = createStaticScopeContainer({ width: 320, height: 180 });
+        const scope = new StaticScope({ container });
+        setElementVisible(scope.canvas, true);
+        const drawOscilloscope = vi.spyOn(StaticScope, "drawOscilloscope").mockImplementation(() => undefined);
+        scope.data = createDrawOptions();
+
+        scope.selectOscilloscopeYRange.value = "0,1";
+        scope.selectOscilloscopeYRange.dispatchEvent(new Event("change"));
+        rafMock.flush();
+        expect(scope.oscilloscopeYMin).toBe(0);
+        expect(scope.oscilloscopeYMax).toBe(1);
+        expect(scope.divOscilloscopeYRange.style.display).toBe("none");
+        expect(drawOscilloscope).toHaveBeenCalledWith(scope.ctx, 320, 180, scope.data, 1, 0, 1, undefined, undefined, 0, 1);
+
+        scope.selectOscilloscopeYRange.value = "custom";
+        scope.selectOscilloscopeYRange.dispatchEvent(new Event("change"));
+        expect(scope.divOscilloscopeYRange.style.display).toBe("");
+
+        scope.inputOscilloscopeYMin.value = "-0.5";
+        scope.inputOscilloscopeYMin.dispatchEvent(new Event("change"));
+        scope.inputOscilloscopeYMax.value = "0.5";
+        scope.inputOscilloscopeYMax.dispatchEvent(new Event("change"));
+        rafMock.flush();
+        expect(drawOscilloscope).toHaveBeenLastCalledWith(scope.ctx, 320, 180, scope.data, 1, 0, 1, undefined, undefined, -0.5, 0.5);
+
+        scope.inputOscilloscopeYMin.value = "1";
+        scope.inputOscilloscopeYMin.dispatchEvent(new Event("change"));
+        expect(scope.oscilloscopeYMin).toBe(-0.5);
+    });
 });
