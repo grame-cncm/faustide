@@ -1,4 +1,5 @@
 import { drawCanvasBackground } from "../CanvasDrawing";
+import { getOscilloscopeChannelColor, resolveOscilloscopeYRange } from "../OscilloscopeRange";
 
 /**
  * Draws the real-time analyser canvas background.
@@ -36,25 +37,29 @@ export const drawRealtimeOscilloscope = (
     ctx: CanvasRenderingContext2D,
     width: number,
     height: number,
-    data: Float32Array,
+    data: Float32Array | Float32Array[],
     frequency: number,
     sampleRate: number,
     zoom: number,
-    zoomOffset: number
+    zoomOffset: number,
+    yMin = -1,
+    yMax = 1
 ) => {
     drawRealtimeBackground(ctx, width, height);
     drawRealtimeGrid(ctx, width, height);
-    const dataLength = data.length;
-    ctx.strokeStyle = "#FFFFFF";
-    ctx.lineWidth = 2;
-    ctx.lineJoin = "round";
-    ctx.beginPath();
+    const channels = Array.isArray(data) ? data : [data];
+    const primary = channels[0];
+    if (!primary || !primary.length) return;
 
-    let min = data[0];
-    let max = data[0];
-    let index = data.length;
+    const dataLength = primary.length;
+    const range = resolveOscilloscopeYRange(yMin, yMax);
+    const span = range.max - range.min;
+
+    let min = primary[0];
+    let max = primary[0];
+    let index = primary.length;
     while (index--) {
-        const sample = data[index];
+        const sample = primary[index];
         if (sample < min) min = sample;
         else if (sample > max) max = sample;
     }
@@ -63,11 +68,11 @@ export const drawRealtimeOscilloscope = (
     const threshold = (min + max) * 0.5 + 0.001;
     const period = sampleRate / frequency;
     const periodsToDisplay = Math.floor(dataLength / period) - 1;
-    while (data[zeroCrossingIndex++] > threshold && zeroCrossingIndex < dataLength);
+    while (primary[zeroCrossingIndex++] > threshold && zeroCrossingIndex < dataLength);
     if (zeroCrossingIndex >= dataLength - 1) {
         zeroCrossingIndex = 0;
     } else {
-        while (data[zeroCrossingIndex++] < threshold && zeroCrossingIndex < dataLength);
+        while (primary[zeroCrossingIndex++] < threshold && zeroCrossingIndex < dataLength);
         if (zeroCrossingIndex >= dataLength - 1) zeroCrossingIndex = 0;
     }
 
@@ -76,13 +81,21 @@ export const drawRealtimeOscilloscope = (
         : dataLength - zeroCrossingIndex;
     const startIndex = Math.round(zeroCrossingIndex + drawableLength * zoomOffset);
     const endIndex = Math.round(zeroCrossingIndex + drawableLength / zoom + drawableLength * zoomOffset);
-    for (let sampleIndex = startIndex; sampleIndex < endIndex; sampleIndex++) {
-        const x = width * (sampleIndex - startIndex) / (endIndex - startIndex - 1);
-        const y = height - (data[sampleIndex] * 0.5 + 0.5) * height;
-        if (sampleIndex === startIndex) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
+
+    ctx.lineWidth = 2;
+    ctx.lineJoin = "round";
+    for (let channelIndex = 0; channelIndex < channels.length; channelIndex++) {
+        const channelData = channels[channelIndex];
+        ctx.strokeStyle = getOscilloscopeChannelColor(channelIndex, channels.length);
+        ctx.beginPath();
+        for (let sampleIndex = startIndex; sampleIndex < endIndex; sampleIndex++) {
+            const x = width * (sampleIndex - startIndex) / (endIndex - startIndex - 1);
+            const y = height - ((channelData[sampleIndex] - range.min) / span) * height;
+            if (sampleIndex === startIndex) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
     }
-    ctx.stroke();
 };
 
 /**

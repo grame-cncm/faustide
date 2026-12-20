@@ -58,6 +58,13 @@ div.static-scope {
         align-items: center;
         opacity: 0.4;
         transition: opacity 0.15s ease-in-out, background-color 0.15s ease-in-out;
+        & > .static-scope-ui-yrange-select {
+            height: 22px;
+            background-color: #181818;
+            color: #f8f9fa;
+            font-size: 11px;
+            padding: 0 2px;
+        }
         & > .static-scope-ui-db-range {
             display: flex;
             align-items: center;
