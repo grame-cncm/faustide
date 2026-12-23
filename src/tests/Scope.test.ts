@@ -31,7 +31,7 @@ describe("Scope instance behavior", () => {
     beforeEach(() => {
         canvasMock = installMockCanvasContext({ width: 320, height: 180 });
         rafMock = installAnimationFrameMock();
-        setAudioWorklet(function AudioWorklet() {});
+        setAudioWorklet(function AudioWorklet() { });
     });
 
     afterEach(() => {
@@ -100,7 +100,7 @@ describe("Scope instance behavior", () => {
         });
         expect(unavailable.paused).toBe(true);
 
-        setAudioWorklet(function AudioWorklet() {});
+        setAudioWorklet(function AudioWorklet() { });
         const explicit = new Scope({
             audioCtx: createAudioContext(),
             analyser: createMockAnalyserNode(),
@@ -358,5 +358,135 @@ describe("Scope instance behavior", () => {
         scope.inputYMin.value = "2";
         scope.inputYMin.dispatchEvent(new Event("change"));
         expect(scope.yMin).toBe(-0.25);
+    });
+
+    it("rebuilds per-channel analysers when the splitter is replaced", () => {
+        const analyser0 = createMockAnalyserNode({ fftSize: 512 });
+        const analyser1 = createMockAnalyserNode({ fftSize: 512 });
+        const analyser2 = createMockAnalyserNode({ fftSize: 512 });
+        const analyser3 = createMockAnalyserNode({ fftSize: 512 });
+        const created = [analyser1, analyser2, analyser3];
+        let nextCreated = 0;
+        const splitterA = createMockChannelSplitter();
+        const splitterB = createMockChannelSplitter();
+        const audioCtx = createAudioContext({
+            createAnalyser: vi.fn(() => created[nextCreated++])
+        });
+        const scope = new Scope({
+            audioCtx,
+            analyser: analyser0,
+            splitter: splitterA,
+            channels: 2,
+            container: createScopeContainer().container,
+            paused: true
+        });
+
+        // "all" on with 2 channels -> analyser1 wired to splitterA output 1.
+        scope.multiChannel = true;
+        expect(scope.channelAnalysers).toEqual([analyser0, analyser1]);
+        expect(splitterA.connect).toHaveBeenCalledWith(analyser1, 1, 0);
+
+        // DspRunner replaces the splitter for a 3-output program.
+        scope.splitter = splitterB;
+        scope.channels = 3;
+
+        // The stale analyser1 must be released from splitterA and the new
+        // analysers wired to splitterB.
+        expect(splitterA.disconnect).toHaveBeenCalledWith(analyser1, 1, 0);
+        expect(scope.channelAnalysers[0]).toBe(analyser0);
+        expect(scope.channelAnalysers[1]).toBe(analyser2);
+        expect(scope.channelAnalysers[2]).toBe(analyser3);
+        expect(splitterB.connect).toHaveBeenCalledWith(analyser2, 1, 0);
+        expect(splitterB.connect).toHaveBeenCalledWith(analyser3, 2, 0);
+    });
+
+    it("reconnects analysers when the splitter is replaced with the same channel count", () => {
+        const analyser0 = createMockAnalyserNode({ fftSize: 512 });
+        const analyser1 = createMockAnalyserNode({ fftSize: 512 });
+        const analyser2 = createMockAnalyserNode({ fftSize: 512 });
+        const created = [analyser1, analyser2];
+        let nextCreated = 0;
+        const splitterA = createMockChannelSplitter();
+        const splitterB = createMockChannelSplitter();
+        const audioCtx = createAudioContext({
+            createAnalyser: vi.fn(() => created[nextCreated++])
+        });
+        const scope = new Scope({
+            audioCtx,
+            analyser: analyser0,
+            splitter: splitterA,
+            channels: 2,
+            container: createScopeContainer().container,
+            paused: true
+        });
+
+        scope.multiChannel = true;
+        expect(splitterA.connect).toHaveBeenCalledWith(analyser1, 1, 0);
+
+        scope.splitter = splitterB;
+        scope.channels = 2;
+
+        expect(splitterA.disconnect).toHaveBeenCalledWith(analyser1, 1, 0);
+        expect(scope.channelAnalysers).toEqual([analyser0, analyser2]);
+        expect(splitterB.connect).toHaveBeenCalledWith(analyser2, 1, 0);
+    });
+
+    it("releases per-channel analysers when multi-channel is auto-disabled on channel drop", () => {
+        const analyser0 = createMockAnalyserNode({ fftSize: 512 });
+        const analyser1 = createMockAnalyserNode({ fftSize: 512 });
+        const splitter = createMockChannelSplitter();
+        const audioCtx = createAudioContext({
+            createAnalyser: vi.fn(() => analyser1)
+        });
+        const scope = new Scope({
+            audioCtx,
+            analyser: analyser0,
+            splitter,
+            channels: 2,
+            container: createScopeContainer().container,
+            paused: true
+        });
+
+        scope.multiChannel = true;
+        expect(scope.multiChannel).toBe(true);
+        expect(scope.channelAnalysers).toEqual([analyser0, analyser1]);
+
+        scope.channels = 1;
+        expect(scope.multiChannel).toBe(false);
+        expect(scope.channelAnalysers).toEqual([]);
+        expect(splitter.disconnect).toHaveBeenCalledWith(analyser1, 1, 0);
+    });
+
+    it("survives a 2 -> 1 -> 2 channel cycle without stale analysers", () => {
+        const analyser0 = createMockAnalyserNode({ fftSize: 512 });
+        const analyser1 = createMockAnalyserNode({ fftSize: 512 });
+        const analyser2 = createMockAnalyserNode({ fftSize: 512 });
+        const created = [analyser1, analyser2];
+        let nextCreated = 0;
+        const splitter = createMockChannelSplitter();
+        const audioCtx = createAudioContext({
+            createAnalyser: vi.fn(() => created[nextCreated++])
+        });
+        const scope = new Scope({
+            audioCtx,
+            analyser: analyser0,
+            splitter,
+            channels: 2,
+            container: createScopeContainer().container,
+            paused: true
+        });
+
+        scope.multiChannel = true;
+        expect(scope.channelAnalysers).toEqual([analyser0, analyser1]);
+
+        scope.channels = 1;
+        expect(scope.multiChannel).toBe(false);
+        expect(scope.channelAnalysers).toEqual([]);
+
+        scope.channels = 2;
+        scope.multiChannel = true;
+        expect(scope.channelAnalysers[0]).toBe(analyser0);
+        expect(scope.channelAnalysers[1]).toBe(analyser2);
+        expect(splitter.connect).toHaveBeenCalledWith(analyser2, 1, 0);
     });
 });

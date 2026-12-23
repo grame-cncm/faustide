@@ -35,7 +35,7 @@ export const routeScopeChannel = ({
     setTimeout(() => {
         try {
             splitter.disconnect(analyser, currentChannel, 0);
-        } catch {} // eslint-disable-line no-empty
+        } catch { /* output already disconnected by an earlier re-route */ }
     }, 10);
 
     return nextChannel;

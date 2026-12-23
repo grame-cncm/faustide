@@ -12,6 +12,11 @@ describe("OscilloscopeRange", () => {
         expect(getOscilloscopeChannelColor(6, 8)).toMatch(/^hsl\(/);
     });
 
+    it("assigns a distinct color to each of the first 16 channels", () => {
+        const colors = Array.from({ length: 16 }, (_, i) => getOscilloscopeChannelColor(i, 16));
+        expect(new Set(colors).size).toBe(16);
+    });
+
     it("resolves valid custom Y-ranges and scales around midpoint on vertical zoom", () => {
         expect(resolveOscilloscopeYRange(-1, 1)).toEqual({ min: -1, max: 1 });
         expect(resolveOscilloscopeYRange(0, 1)).toEqual({ min: 0, max: 1 });

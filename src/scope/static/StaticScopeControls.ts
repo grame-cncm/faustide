@@ -235,7 +235,7 @@ export const createStaticScopeControls = (container: HTMLDivElement): StaticScop
         selectOscilloscopeYRange.setAttribute("aria-label", "Oscilloscope Y range");
         selectOscilloscopeYRange.title = "Y-axis Range";
         [
-            { value: "-1,1", label: "[-1, 1]" },
+            { value: "-1,1", label: "Auto" },
             { value: "0,1", label: "[0, 1]" },
             { value: "custom", label: "Custom" }
         ].forEach(({ value, label }) => {

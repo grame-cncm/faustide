@@ -28,6 +28,26 @@ test.describe("Analyser scopes", () => {
         await expect.poll(() => page.evaluate(() => window.faustEnv.uiEnv.outputScope.channels)).toBe(2);
     });
 
+    test("multi-channel analysers follow the output count across recompilation", async ({ page }) => {
+        await openApp(page);
+        await setEditorCode(page, "import(\"stdfaust.lib\");\nprocess = os.osc(440), os.osc(880) * 0.5;");
+        await runDsp(page);
+
+        // Enable "all" on the output analyser with 2 outputs.
+        await page.locator("#output-analyser-ui .scope-btn-multich").dispatchEvent("click");
+        await expect.poll(() => page.evaluate(() => window.faustEnv.uiEnv.outputScope.multiChannel)).toBe(true);
+        await expect.poll(() => page.evaluate(() => window.faustEnv.uiEnv.outputScope.channelAnalysers.length)).toBe(2);
+
+        // Recompile with a new output count: the splitter is replaced, so the
+        // cached analysers must be rebuilt against it (not left flat).
+        await setEditorCode(page, "import(\"stdfaust.lib\");\nprocess = os.osc(440), os.osc(880) * 0.5, os.osc(220) * 0.25;");
+        await runDsp(page);
+
+        await expect.poll(() => page.evaluate(() => window.faustEnv.uiEnv.outputScope.channels)).toBe(3);
+        await expect.poll(() => page.evaluate(() => window.faustEnv.uiEnv.outputScope.multiChannel)).toBe(true);
+        await expect.poll(() => page.evaluate(() => window.faustEnv.uiEnv.outputScope.channelAnalysers.length)).toBe(3);
+    });
+
     test("cycling the input scope switches its visualization type", async ({ page }) => {
         await openApp(page);
         await setEditorCode(page, "process = _;");

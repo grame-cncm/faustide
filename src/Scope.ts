@@ -53,6 +53,7 @@ export class Scope {
     private _channel = 0;
     private _channels = 1;
     private _multiChannel = false;
+    private _cachedSplitter: ChannelSplitterNode | undefined;
     channelAnalysers: AnalyserNode[] = [];
     channelBuffers: Float32Array[] = [];
     channelByteBuffers: Uint8Array[] = [];
@@ -243,7 +244,10 @@ export class Scope {
     }
     set channels(channelsIn: number) {
         this._channels = Math.max(1, channelsIn || 1);
-        if (this._channels <= 1 && this._multiChannel) this._multiChannel = false;
+        if (this._channels <= 1 && this._multiChannel) {
+            this._multiChannel = false;
+            this.releaseChannelAnalysers();
+        }
         if (this._multiChannel) this.syncChannelAnalysers();
         if (this.btnMultiCh) this.updateOscilloscopeControls();
     }
@@ -309,6 +313,13 @@ export class Scope {
         this.divYRangeCustom.style.display = isOsc && this._yRangePreset === "custom" ? "" : "none";
     }
     private syncChannelAnalysers() {
+        // A new splitter is created whenever the output count changes. Any
+        // per-channel analysers cached from a previous splitter are still wired
+        // to that (now-disconnected) splitter and would read silence, so
+        // disconnect them and rebuild against the current splitter.
+        if (this._cachedSplitter !== this.splitter) {
+            this.releaseChannelAnalysers();
+        }
         const count = this._channels;
         const fftSize = this.analyser.fftSize;
         const nextAnalysers: AnalyserNode[] = [];
@@ -323,7 +334,7 @@ export class Scope {
                     chAnalyser = this.audioCtx.createAnalyser();
                     try {
                         this.splitter.connect(chAnalyser, ch, 0);
-                    } catch {} // eslint-disable-line no-empty
+                    } catch { /* splitter output may already be detached */ } // eslint-disable-line no-empty
                 } else {
                     chAnalyser = this.analyser;
                 }
@@ -336,19 +347,22 @@ export class Scope {
         this.channelAnalysers = nextAnalysers;
         this.channelBuffers = nextBuffers;
         this.channelByteBuffers = nextByteBuffers;
+        this._cachedSplitter = this.splitter;
     }
     private releaseChannelAnalysers() {
+        const splitter = this._cachedSplitter ?? this.splitter;
         for (let ch = 0; ch < this.channelAnalysers.length; ch++) {
             const chAnalyser = this.channelAnalysers[ch];
             if (chAnalyser && chAnalyser !== this.analyser) {
                 try {
-                    this.splitter.disconnect(chAnalyser, ch, 0);
-                } catch {} // eslint-disable-line no-empty
+                    splitter.disconnect(chAnalyser, ch, 0);
+                } catch { /* output already detached from the graph */ }
             }
         }
         this.channelAnalysers = [];
         this.channelBuffers = [];
         this.channelByteBuffers = [];
+        this._cachedSplitter = undefined;
     }
     /** Horizontal zoom factor, clamped to [1, 16]; re-clamps the offset on change. */
     get zoom() {
