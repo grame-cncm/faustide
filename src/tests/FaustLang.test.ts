@@ -1,3 +1,4 @@
+import { Position } from "monaco-editor";
 import { describe, expect, it, vi } from "vitest";
 
 // monaco-editor is aliased to a stub via vitest.config (test.alias); faustwasm
@@ -39,6 +40,22 @@ describe("matchDocKey", () => {
         const matched = matchDocKey(doc, model, { lineNumber: 1, column: 5 } as any);
         expect(matched?.name).toBe("os.osc");
         expect(matched?.nameArray).toEqual(["os", "osc"]);
+    });
+
+    it("matches a single-letter namespace after whitespace", () => {
+        const doc = { "a.osc": { path: ["a"], name: "osc", doc: "oscillator" } };
+        const model = makeModel("process = a.osc(440);", [
+            { word: "a", startColumn: 11, endColumn: 12 },
+            { word: "osc", startColumn: 13, endColumn: 16 }
+        ]);
+        const matched = matchDocKey(doc, model, new Position(1, 14));
+        expect(matched?.name).toBe("a.osc");
+        expect(matched?.range.startColumn).toBe(11);
+    });
+
+    it("returns null when the dot has no adjacent prefix", () => {
+        const model = makeModel("process = .osc(440);", [{ word: "osc", startColumn: 12, endColumn: 15 }]);
+        expect(matchDocKey({}, model, new Position(1, 13))).toBeNull();
     });
 
     it("falls back to the bare name when the namespaced key is unknown", () => {

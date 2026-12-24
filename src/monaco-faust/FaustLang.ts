@@ -86,9 +86,9 @@ export const matchDocKey = (doc: TFaustDocs, model: editor.ITextModel, position:
     let column$ = wordAtPosition.startColumn - 1;
     const name = wordAtPosition.word;
     const prefixes: string[] = [];
-    while (column$ - 2 >= 0 && line[column$ - 1] === ".") {
-        column$ -= 2;
-        const prefixWord = model.getWordAtPosition(new Position(line$, column$));
+    while (column$ >= 2 && line[column$ - 1] === ".") {
+        const prefixWord = model.getWordAtPosition(new Position(line$, column$ - 1));
+        if (!prefixWord || prefixWord.endColumn !== column$) return null;
         prefixes.splice(0, 0, prefixWord.word);
         column$ = prefixWord.startColumn - 1;
     }
