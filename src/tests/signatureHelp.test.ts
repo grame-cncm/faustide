@@ -25,6 +25,12 @@ describe("signatureHelp", () => {
         expect(hint?.signatures[0].parameters[hint.activeParameter].label).toBe("p");
     });
 
+    it.each([" /* note */ ", " // note\n"])("allows a comment before the opening parenthesis: %j", (gap) => {
+        const call = "ba.pulsen" + gap + "(";
+        expect(signatureHelp(docs, call)?.activeParameter).toBe(0);
+        expect(signatureHelp(docs, call + "1,")?.activeParameter).toBe(1);
+    });
+
     it("keeps a dotted name without a call separate from a later signature", () => {
         const hint = signatureHelp(docs, "first = os.osc; process = ba.pulsen (1,");
         expect(hint?.activeParameter).toBe(1);
@@ -38,7 +44,7 @@ describe("signatureHelp", () => {
     it.each([
         "ba.selector(", "zz.unknown(", "pulsen(", "ba.pulsen(1, foo(",
         "ba.pulsen(1, 2)", "ba.pulsen(1, 2,", "ba.pulsen(1, // comment",
-        "ba.pulsen(1, /*", 'ba.pulsen("'
+        "ba.pulsen(1, /*", 'ba.pulsen("', "ba.pulsen /* note */ + ("
     ])("suppresses hints for %s", (source) => {
         expect(signatureHelp(docs, source)).toBeNull();
     });

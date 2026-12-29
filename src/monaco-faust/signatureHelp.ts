@@ -4,14 +4,17 @@ import type { TFaustDocs } from "./Faust2Doc";
 /** Find the innermost call before the cursor, ignoring delimiters in strings and comments. */
 const activeCall = (source: string) => {
     const stack: { name: string; index: number }[] = [];
-    const tokens = /"(?:\\.|[^"\\])*"|\/\/[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/|\/\*|"|[\w.]+\s*\(?|[(),]/g;
+    const tokens = /"(?:\\.|[^"\\])*"|\/\/[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/|\/\*|[\w.]+|\S/g;
+    let previous = "";
     let match: RegExpExecArray;
     while ((match = tokens.exec(source))) {
         const token = match[0];
         if (token === '"' || token === "/*" || (token.startsWith("//") && !token.endsWith("\n"))) return null;
-        if (token.endsWith("(")) stack.push({ name: token.slice(0, -1).trim(), index: 0 });
+        if (token.startsWith("//") || token.startsWith("/*")) continue;
+        if (token === "(") stack.push({ name: previous, index: 0 });
         else if (token === ")") stack.pop();
         else if (token === "," && stack.length) stack[stack.length - 1].index++;
+        previous = token;
     }
     return stack[stack.length - 1];
 };
