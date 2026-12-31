@@ -11,12 +11,15 @@ const activeCall = (source: string) => {
         const token = match[0];
         if (token === '"' || token === "/*" || (token.startsWith("//") && !token.endsWith("\n"))) return null;
         if (token.startsWith("//") || token.startsWith("/*")) continue;
-        if (token === "(") stack.push({ name: previous, index: 0 });
+        if (token === "(") stack.push({ name: /^[A-Za-z_][\w.]*$/.test(previous) ? previous : "", index: 0 });
         else if (token === ")") stack.pop();
         else if (token === "," && stack.length) stack[stack.length - 1].index++;
         previous = token;
     }
-    return stack[stack.length - 1];
+    for (let i = stack.length - 1; i >= 0; i--) {
+        if (stack[i].name) return stack[i];
+    }
+    return undefined;
 };
 
 /**

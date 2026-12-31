@@ -42,6 +42,21 @@ describe("signatureHelp", () => {
     });
 
     it.each([
+        ["ba.pulsen((1 + ", "n"],
+        ["ba.pulsen(1 + (", "n"],
+        ["ba.pulsen(1, (440 * ", "p"],
+        ["ba.pulsen(1, (2, 3", "p"],
+        ["ba.pulsen(fi.lowpass(2, (400 * ", "fc"]
+    ])("preserves active call inside grouping parentheses for %s", (source, expected) => {
+        const hint = signatureHelp(docs, source);
+        expect(hint?.signatures[0].parameters[hint.activeParameter].label).toBe(expected);
+    });
+
+    it("keeps undocumented nested calls suppressed even inside grouping parentheses", () => {
+        expect(signatureHelp(docs, "ba.pulsen(1, foo((2 + ")).toBeNull();
+    });
+
+    it.each([
         "ba.selector(", "zz.unknown(", "pulsen(", "ba.pulsen(1, foo(",
         "ba.pulsen(1, 2)", "ba.pulsen(1, 2,", "ba.pulsen(1, // comment",
         "ba.pulsen(1, /*", 'ba.pulsen("', "ba.pulsen /* note */ + ("
