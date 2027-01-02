@@ -43,7 +43,7 @@ export class ShareUrlService {
         urlParams.set("autorun", options.autorun ? "1" : "0");
         urlParams.set("voices", options.voices.toString());
         urlParams.set("name", this.sanitizeName(options.name));
-        urlParams.set("inline", btoa(options.code).replace("+", "-").replace("/", "_"));
+        urlParams.set("inline", btoa(options.code).replace(/\+/g, "-").replace(/\//g, "_"));
         return `${base}?${urlParams.toString()}`;
     }
 
@@ -61,7 +61,7 @@ export class ShareUrlService {
     async load(search: string): Promise<ShareUrlLoadResult> {
         const urlParams = new URLSearchParams(search);
         const result: ShareUrlLoadResult = {
-            autorun: urlParams.has("autorun") && !!urlParams.get("autorun")
+            autorun: this.parseAutorun(urlParams.get("autorun"))
         };
         if (urlParams.has("realtime_compile")) result.realtimeCompile = !!+urlParams.get("realtime_compile");
         if (urlParams.has("voices")) result.voices = this.normalizeVoices(+urlParams.get("voices"));
@@ -81,7 +81,7 @@ export class ShareUrlService {
         }
         if (urlParams.has("code_string")) result.code = urlParams.get("code_string");
         if (urlParams.has("inline")) {
-            const b64Code = urlParams.get("inline").replace("-", "+").replace("_", "/");
+            const b64Code = urlParams.get("inline").replace(/-/g, "+").replace(/_/g, "/");
             result.code = atob(b64Code);
         }
         if (urlParams.has("name")) result.name = this.sanitizeName(urlParams.get("name"));
@@ -91,6 +91,13 @@ export class ShareUrlService {
     /** Strips non-identifier characters from a project name, defaulting to `untitled`. */
     sanitizeName(name: string) {
         return name.replace(/[^a-zA-Z0-9_]/g, "") || "untitled";
+    }
+
+    /** Parses an `autorun` query parameter, treating `0`, `false`, and empty values as disabled. */
+    private parseAutorun(value: string | null) {
+        if (!value) return false;
+        const normalized = value.toLowerCase();
+        return normalized !== "0" && normalized !== "false";
     }
 
     /** Returns the voice count if it is a valid power-of-two value, else 0 (mono). */

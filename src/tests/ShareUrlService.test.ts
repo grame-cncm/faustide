@@ -70,4 +70,47 @@ describe("ShareUrlService", () => {
             autorun: false
         });
     });
+
+    it("preserves autorun=false across build and load round-trip", async () => {
+        const service = new ShareUrlService();
+
+        const url = service.build({
+            origin: "https://ide.example",
+            pathname: "/index.html",
+            autorun: false,
+            voices: 4,
+            name: "patch",
+            code: "process = _;"
+        });
+
+        await expect(service.load(new URL(url).search)).resolves.toMatchObject({
+            autorun: false,
+            name: "patch",
+            voices: 4,
+            code: "process = _;"
+        });
+        await expect(service.load("?autorun=false")).resolves.toMatchObject({ autorun: false });
+        await expect(service.load("?autorun=1")).resolves.toMatchObject({ autorun: true });
+    });
+
+    it("encodes and decodes inline code when base64 contains multiple + and / characters", async () => {
+        const service = new ShareUrlService();
+        // btoa("???>>>???>>>") === "Pz8/Pj4+Pz8/Pj4+" (two '/' and two '+').
+        const code = "???>>>???>>>";
+
+        const url = service.build({
+            origin: "https://ide.example",
+            pathname: "/index.html",
+            autorun: false,
+            voices: 0,
+            name: "b64",
+            code
+        });
+
+        const inline = new URL(url).searchParams.get("inline");
+        expect(inline).not.toContain("+");
+        expect(inline).not.toContain("/");
+
+        await expect(service.load(new URL(url).search)).resolves.toMatchObject({ code });
+    });
 });
